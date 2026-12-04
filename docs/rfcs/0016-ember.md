@@ -588,7 +588,7 @@ or over a shard written by 0.8.0.
   so now. The relay's own `GoogleTokenCache` (the fallback) still shares an exchange across requests; moving it to the
   same rule is a follow-up. APNs signing is shared per call too now, but a call that signs while another stored a
   newer token takes that one, so APNs still sees one token update.
-- **What the code needed.** The relay's tests above. The API, the app and the sync client needed nothing.
+- **What the code needed.** The relay's tests above, and `retainMs: 0` on the shard's upkeep jobs (below), with a test that checks each one. The rest of the API, the app and the sync client needed nothing.
 - **Upkeep jobs keep no finished row.** Since 0.8 a finished job stays in `_jobs` for 7 days. The shard's upkeep
   jobs run all the time (the ticks of ember/ticks.ts, `events:drain`, `members:repair`, `invitations:repair`), so
   they are declared `retainMs: 0` (new in 0.10): a run that succeeded leaves no row, and a failed one is kept as

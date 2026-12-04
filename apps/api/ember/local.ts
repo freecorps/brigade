@@ -39,6 +39,8 @@ export type ActionCtx = {
 
 /** Sends every page the Queue has not brought in time, through the relay this Worker uses. */
 export const send = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): Promise<{ sent: number }> => {
     const c = ctx as unknown as ActionCtx;

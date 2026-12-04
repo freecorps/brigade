@@ -194,6 +194,8 @@ export const slackRevoked = internalMutationGeneric({
 
 /** Incident channels due to be archived (`SlackDesk.archiveDue`), then the next one armed. */
 export const slackArchive = internalMutationGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): { archived: number } => {
     const c = ctx as MutationCtx;
@@ -295,6 +297,8 @@ export const webhookRecordEmail = internalMutationGeneric({
 
 /** Deliveries due again go back to the Queue with the drain (`WebhookDesk.redrive`), then the next one armed. */
 export const webhookRedrive = internalMutationGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): { redriven: number } => {
     const c = ctx as MutationCtx;

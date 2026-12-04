@@ -589,6 +589,12 @@ or over a shard written by 0.8.0.
   same rule is a follow-up. APNs signing is shared per call too now, but a call that signs while another stored a
   newer token takes that one, so APNs still sees one token update.
 - **What the code needed.** The relay's tests above. The API, the app and the sync client needed nothing.
+- **Upkeep jobs keep no finished row.** Since 0.8 a finished job stays in `_jobs` for 7 days. The shard's upkeep
+  jobs run all the time (the ticks of ember/ticks.ts, `events:drain`, `members:repair`, `invitations:repair`), so
+  they are declared `retainMs: 0` (new in 0.10): a run that succeeded leaves no row, and a failed one is kept as
+  before. Nothing in Brigade reads finished jobs (`ctx.scheduler.get`/`list`); `ember_ticks` holds what the ticks
+  need. Ember's sparse indexes and `insert(table, (id) => doc)` do not apply: every Brigade table is `{ id, data }`
+  with no optional field, and no document is inserted and then patched.
 - **Better Auth 1.7.17 → 1.7.29.** `@freecorps/ember-auth` 0.10 needs `~1.7.28`. The lockfile holds one copy of each
   Better Auth package. None of the "action required" notes in 1.7.18 to 1.7.29 covers an API or option Brigade uses.
 

@@ -267,6 +267,8 @@ const SETTLE = makeFunctionReference<"mutation">("invitations:settle");
  * dropped. Scheduled again `EMBER_MEMBER_REPAIR_RETRY_MS` later while any is left.
  */
 export const repair = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: ws,
   handler: async (ctx, input: { workspaceId: string }): Promise<null> => {
     let done = true;

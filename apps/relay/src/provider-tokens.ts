@@ -98,8 +98,9 @@ export class ProviderTokens {
 
   /**
    * FCM answered 401 to `token`: the token was revoked or the key rotated. The next `google()` fetches a new one
-   * unless one already replaced it, so sends refused together fetch one new token between them, not one each, and a
-   * token refused once is never sent again.
+   * unless one already replaced it: a send refused after another send's replacement was cached uses that one, and a
+   * token refused once is never sent again. Sends refused before any replacement is cached exchange once each, since
+   * Ember 0.10 shares no exchange under way across requests.
    */
   async googleRefused(token: string): Promise<void> {
     if (!this.#refusedGoogle.includes(token)) {

@@ -173,6 +173,8 @@ export const sent = internalMutationGeneric({
  * exponential backoff, `DRAIN_RETRY_FIRST_MS` up to `DRAIN_RETRY_MAX_MS`, as `OutboxDrain` backs off on the DO.
  */
 export const drain = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: { attempt: v.optional(v.number()) },
   handler: async (ctx, { attempt = 0 }: { attempt?: number }): Promise<number> => {
     try {

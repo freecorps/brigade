@@ -156,6 +156,8 @@ export const record = internalMutationGeneric({
  * them needs one.
  */
 export const tick = internalMutationGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): { fired: number; released: number; replayed: number } => {
     const c = ctx as MutationCtx;
@@ -190,6 +192,8 @@ export const tick = internalMutationGeneric({
  * Armed by any mutation that wrote a reminder's tables (ember/ticks.ts `armUpkeep`).
  */
 export const remind = internalMutationGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): { reminded: number } => {
     const c = ctx as MutationCtx;

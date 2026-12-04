@@ -267,6 +267,8 @@ export const armRepair = internalMutationGeneric({
  * up `targetId` alone, as the DO does.
  */
 export const repair = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: { workspaceId: v.string(), targetId: v.optional(v.string()) },
   handler: async (ctx, input): Promise<null> => {
     let again: number | null;

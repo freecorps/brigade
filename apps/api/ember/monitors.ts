@@ -162,6 +162,8 @@ type ActionCtx = {
  * the next tick), then the next tick armed.
  */
 export const tick = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: async (ctx): Promise<{ pushed: number }> => {
     const c = ctx as unknown as ActionCtx;

@@ -70,3 +70,35 @@ describe("the lost-tick sweep", () => {
     expect(engine.runMutation("ticks:sweep", {}).value).toEqual([]);
   });
 });
+
+describe("job retention", () => {
+  test("every upkeep job the shard schedules keeps no _jobs row once it succeeded (retainMs: 0)", async () => {
+    const modules: Record<string, Record<string, unknown>> = {
+      paging,
+      events,
+      alerts: await import("../alerts.ts"),
+      monitors: await import("../monitors.ts"),
+      status: await import("../status.ts"),
+      integrations: await import("../integrations.ts"),
+      members: await import("../members.ts"),
+      invitations: await import("../invitations.ts"),
+    };
+    const scheduled = [
+      ...Object.values(ticks.JOBS),
+      "events:drain",
+      "members:repair",
+      "invitations:repair",
+    ];
+    // `local:send` runs only in workerd: test/ember.test.ts checks it.
+    for (const name of scheduled.filter((name) => name !== "local:send")) {
+      const [module, fn] = name.split(":") as [string, string];
+      expect({
+        name,
+        retainMs: (modules[module]?.[fn] as { retainMs?: number })?.retainMs,
+      }).toEqual({
+        name,
+        retainMs: 0,
+      });
+    }
+  });
+});

@@ -247,6 +247,8 @@ type ActionCtx = { env: PushEnv; runMutation(ref: unknown, args: unknown): Promi
  * starting beside a slow one until it is abandoned.
  */
 export const push = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: async (ctx): Promise<{ pushed: boolean }> => {
     const c = ctx as unknown as ActionCtx;
@@ -294,6 +296,8 @@ export const push = internalActionGeneric({
 
 /** Moves on every maintenance window whose start or end passed (`maintenance.advance`), then arms the next one. */
 export const maintenance = internalMutationGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): { advanced: number } => {
     const c = ctx as MutationCtx;
@@ -690,6 +694,8 @@ type DomainEnv = SaasEnv & { STATUS_DOMAIN_LIMIT?: RateLimit };
  * Cloudflare or the edge asked, then what it found recorded.
  */
 export const domainCheck = internalActionGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: async (ctx): Promise<{ checked: boolean }> => {
     const c = ctx as unknown as {

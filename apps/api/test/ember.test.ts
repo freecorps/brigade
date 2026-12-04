@@ -28,7 +28,7 @@ import {
   workspacePager,
 } from "../src/ember-paging.ts";
 import { deleteMembership, writeRole } from "../src/members.ts";
-import { sendOverdue } from "../ember/local.ts";
+import { send as localSend, sendOverdue } from "../ember/local.ts";
 import { provisionWorkspace, workspaceInvitations } from "../src/ember-invitations.ts";
 import { INVITE_ENGINE_BUDGET_MS, notifyInvitation } from "../src/notify-invite.ts";
 import { workspaceIntegrations } from "../src/ember-integrations.ts";
@@ -107,6 +107,12 @@ async function provision(workspaceId: string, userId: string) {
     expect(out).toMatchObject({ ok: true, value: { ok: true } });
   }
 }
+
+describe("local:send", () => {
+  test("keeps no _jobs row once a run succeeded (retainMs: 0), like the shard's other upkeep jobs", () => {
+    expect((localSend as { retainMs?: number }).retainMs).toBe(0);
+  });
+});
 
 describe("Ember tokens", () => {
   test("verify what was minted, and nothing tampered with or expired", async () => {
@@ -1174,37 +1180,35 @@ describe("invitation caps on an Ember workspace", () => {
 
 describe("an invitation email's engine lookup", () => {
   test("a stalled D1 read throws after its budget, so the message is retried", async () => {
-    vi.useFakeTimers();
-    try {
-      const stalled = {
-        prepare: () => ({ bind: () => ({ first: () => new Promise(() => {}) }) }),
-      } as unknown as D1Database;
-      const sent = vi.fn();
-      const event: BrigadeEvent = {
-        id: "evt_stalled",
-        type: "member.invited",
-        source: "brigade://ws_x/workspace",
-        workspaceId: "ws_x",
-        time: new Date().toISOString(),
-        actor: { kind: "user", id: "usr_x" },
-        subject: "inv_x",
-        data: { invitationId: "inv_x", send: 1 },
-        specversion: "1.0",
-      };
-      const outcome = notifyInvitation(
-        event,
-        1,
-        { WORKSPACE: env.WORKSPACE, SHARD: env.SHARD, DB: stalled },
-        { id: "test", send: sent },
-      );
-      const settled = expect(outcome).rejects.toThrow(/took too long/);
-      await vi.advanceTimersByTimeAsync(INVITE_ENGINE_BUDGET_MS);
-      await settled;
-      expect(sent).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+    // Real timers: Vitest's fake timers patch the whole isolate, Ember shards of earlier tests included, and advancing
+    // them runs a shard's timer outside its Durable Object ("Cannot perform I/O on behalf of a different Durable
+    // Object").
+    const stalled = {
+      prepare: () => ({ bind: () => ({ first: () => new Promise(() => {}) }) }),
+    } as unknown as D1Database;
+    const sent = vi.fn();
+    const event: BrigadeEvent = {
+      id: "evt_stalled",
+      type: "member.invited",
+      source: "brigade://ws_x/workspace",
+      workspaceId: "ws_x",
+      time: new Date().toISOString(),
+      actor: { kind: "user", id: "usr_x" },
+      subject: "inv_x",
+      data: { invitationId: "inv_x", send: 1 },
+      specversion: "1.0",
+    };
+    const outcome = notifyInvitation(
+      event,
+      1,
+      { WORKSPACE: env.WORKSPACE, SHARD: env.SHARD, DB: stalled },
+      { id: "test", send: sent },
+    );
+    const started = Date.now();
+    await expect(outcome).rejects.toThrow(/took too long/);
+    expect(Date.now() - started).toBeGreaterThanOrEqual(INVITE_ENGINE_BUDGET_MS - 50);
+    expect(sent).not.toHaveBeenCalled();
+  }, 15_000);
 });
 
 describe("registering a phone on an Ember workspace", () => {
@@ -1457,23 +1461,21 @@ describe("webhooks on an Ember workspace", () => {
 
 describe("the engine a Queue notifier's Slack and webhook calls go to", () => {
   test("a stalled D1 read gives up within the page's lookup bound, and with no engine known the message is retried", async () => {
-    vi.useFakeTimers();
-    try {
-      const stalled = {
-        prepare: () => ({ bind: () => ({ first: () => new Promise(() => {}) }) }),
-      } as unknown as D1Database;
-      const picked = workspaceIntegrations(
-        { WORKSPACE: env.WORKSPACE, SHARD: env.SHARD, DB: stalled },
-        `ws_stalled_${++people}`,
-        { queue: true },
-      );
-      // Nothing known for this workspace: it throws within the bound, so the message is retried, never guessed.
-      const outcome = expect(picked).rejects.toThrow(/could not be read/);
-      await vi.advanceTimersByTimeAsync(ENGINE_LOOKUP_BUDGET_MS + 10);
-      await outcome;
-    } finally {
-      vi.useRealTimers();
-    }
+    // Real timers: Vitest's fake timers patch the whole isolate, Ember shards of earlier tests included, and advancing
+    // them runs a shard's timer outside its Durable Object ("Cannot perform I/O on behalf of a different Durable
+    // Object").
+    const stalled = {
+      prepare: () => ({ bind: () => ({ first: () => new Promise(() => {}) }) }),
+    } as unknown as D1Database;
+    const picked = workspaceIntegrations(
+      { WORKSPACE: env.WORKSPACE, SHARD: env.SHARD, DB: stalled },
+      `ws_stalled_${++people}`,
+      { queue: true },
+    );
+    // Nothing known for this workspace: it throws within the bound, so the message is retried, never guessed.
+    const started = Date.now();
+    await expect(picked).rejects.toThrow(/could not be read/);
+    expect(Date.now() - started).toBeLessThan(ENGINE_LOOKUP_BUDGET_MS + 1000);
   });
 });
 

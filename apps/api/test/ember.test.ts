@@ -28,7 +28,7 @@ import {
   workspacePager,
 } from "../src/ember-paging.ts";
 import { deleteMembership, writeRole } from "../src/members.ts";
-import { sendOverdue } from "../ember/local.ts";
+import { send as localSend, sendOverdue } from "../ember/local.ts";
 import { provisionWorkspace, workspaceInvitations } from "../src/ember-invitations.ts";
 import { INVITE_ENGINE_BUDGET_MS, notifyInvitation } from "../src/notify-invite.ts";
 import { workspaceIntegrations } from "../src/ember-integrations.ts";
@@ -107,6 +107,12 @@ async function provision(workspaceId: string, userId: string) {
     expect(out).toMatchObject({ ok: true, value: { ok: true } });
   }
 }
+
+describe("local:send", () => {
+  test("keeps no _jobs row once a run succeeded (retainMs: 0), like the shard's other upkeep jobs", () => {
+    expect((localSend as { retainMs?: number }).retainMs).toBe(0);
+  });
+});
 
 describe("Ember tokens", () => {
   test("verify what was minted, and nothing tampered with or expired", async () => {

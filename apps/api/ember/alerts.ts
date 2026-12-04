@@ -118,6 +118,8 @@ export const ingest = internalMutationGeneric({
  * while any is left, or when the first row left alone after failing may be tried again.
  */
 export const reroute = internalMutationGeneric({
+  // Upkeep: a run that succeeded keeps no `_jobs` row (Ember keeps one 7 days); a failed run is kept.
+  retainMs: 0,
   args: {},
   handler: (ctx): { left: boolean } => {
     const c = ctx as MutationCtx;

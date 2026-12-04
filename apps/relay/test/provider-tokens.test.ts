@@ -260,7 +260,7 @@ describe("FCM access token from Ember's transport", () => {
     ]);
   });
 
-  test("sends refused with one token exchange once between them, and an old refusal reuses the replacement", async () => {
+  test("sends refused at once exchange once each, and a later refusal reuses the replacement", async () => {
     let release: () => void = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     const exchanges: number[] = [];
@@ -268,24 +268,25 @@ describe("FCM access token from Ember's transport", () => {
       if (request.url !== TOKEN_URI) throw new Error("no FCM here");
       exchanges.push(exchanges.length + 1);
       const n = exchanges.length;
-      // The replacement's exchange is held until every refused send asks for a token.
+      // The first replacement's exchange is held until every refused send asks for a token.
       if (n === 2) await held;
       return Response.json({ access_token: `ya29.${n}`, expires_in: 3599 });
     };
     const account = parseServiceAccount(env.FCM_SERVICE_ACCOUNT);
     const now = Date.now();
     expect(await providerTokens.google(account, send, now)).toBe("ya29.1");
-    // Three sends saw FCM refuse ya29.1, and each asks for a token while the replacement is on its way.
+    // Three sends saw FCM refuse ya29.1 and ask for a token while no replacement is cached yet. Since Ember 0.10 an
+    // exchange under way is not shared across requests (workerd), so each exchanges once, and none gets ya29.1 back.
     await Promise.all([1, 2, 3].map(() => providerTokens.googleRefused("ya29.1")));
     const tokens = Promise.all([1, 2, 3].map(() => providerTokens.google(account, send, now)));
     await new Promise((resolve) => setTimeout(resolve, 0));
     release();
-    expect(await tokens).toEqual(["ya29.2", "ya29.2", "ya29.2"]);
-    expect(exchanges).toHaveLength(2);
-    // A late refusal of ya29.1: the replacement is used as is, with no exchange.
+    expect([...(await tokens)].sort()).toEqual(["ya29.2", "ya29.3", "ya29.4"]);
+    expect(exchanges).toHaveLength(4);
+    // A late refusal of ya29.1: the replacement cached since is used as is, with no exchange.
     await providerTokens.googleRefused("ya29.1");
-    expect(await providerTokens.google(account, send, now)).toBe("ya29.2");
-    expect(exchanges).toHaveLength(2);
+    expect(await providerTokens.google(account, send, now)).toMatch(/^ya29\.[234]$/);
+    expect(exchanges).toHaveLength(4);
   });
 
   test("a token FCM refused is never sent again, even when a later refusal names an older one", async () => {

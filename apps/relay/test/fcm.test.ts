@@ -460,7 +460,7 @@ describe("POST /send to an Android device", () => {
     expect(sends).toBe(1);
   }, 20_000);
 
-  test("sends refused together fetch one new access token between them, not one each", async () => {
+  test("sends refused one after another fetch one new access token between them, not one each", async () => {
     // Its own account, so no token cached by another test answers for it.
     const own = { ...env, FCM_SERVICE_ACCOUNT: serviceAccount({ private_key_id: "key-401" }) };
     // The refusals come back one after another, each after the first one's retry has a new token.
@@ -468,15 +468,18 @@ describe("POST /send to an Android device", () => {
       if (request.headers.get("authorization") !== "Bearer access-1") {
         return Response.json({ name: "projects/brigade-test/messages/0:9" });
       }
+      if (count === 1) return Response.json({ name: "projects/brigade-test/messages/0:1" });
       await new Promise((resolve) => setTimeout(resolve, count * 10));
       return fcmError(401, "UNAUTHENTICATED");
     });
+    // One send first, so access-1 is cached: an exchange still under way is not shared across requests (Ember 0.10).
+    expect((await handle(post(await sendBody()), own, google.send)).status).toBe(200);
     const responses = await Promise.all(
       Array.from({ length: 5 }, async () => handle(post(await sendBody()), own, google.send)),
     );
     expect(responses.map((r) => r.status)).toEqual([200, 200, 200, 200, 200]);
     expect(google.tokenRequests).toHaveLength(2);
-    expect(google.fcmRequests).toHaveLength(10);
+    expect(google.fcmRequests).toHaveLength(11);
   });
 
   test("FCM or the token endpoint out of reach is fcm_unreachable; a refused key is the relay's error", async () => {
@@ -506,7 +509,7 @@ describe("POST /send to an Android device", () => {
     expect(google.fcmRequests).toHaveLength(0);
   });
 
-  test("a token exchange that hangs fails every send waiting on it soon, and is not cached", async () => {
+  test("a token exchange that hangs fails each send soon, and is not cached", async () => {
     const other = { ...env, FCM_SERVICE_ACCOUNT: serviceAccount({ private_key_id: "key-11" }) };
     const exchanges: string[] = [];
     const counted = (request: Request) => {
@@ -516,8 +519,8 @@ describe("POST /send to an Android device", () => {
     const bodies = await Promise.all([sendBody(), sendBody(), sendBody()]);
     const started = Date.now();
     const answers = await Promise.all(bodies.map((body) => handle(post(body), other, counted)));
-    // One exchange for all of them, failing them together.
-    expect(exchanges).toEqual([TOKEN_URI]);
+    // One exchange each (an exchange under way is not shared across requests since Ember 0.10), side by side.
+    expect(exchanges).toEqual([TOKEN_URI, TOKEN_URI, TOKEN_URI]);
     for (const answer of answers) {
       expect(await answer.json()).toMatchObject({ error: "fcm_unreachable" });
     }

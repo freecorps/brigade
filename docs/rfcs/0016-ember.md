@@ -578,14 +578,17 @@ or over a shard written by 0.8.0.
 - **Phones on older app builds.** The wire protocol is still version 1. What 0.10 adds (`qbatch`, `zframe`, ephemeral
   channels, the RUM colo) is negotiated in `hello`, so an app built on the 0.8 client keeps working against a 0.10
   shard.
-- **Paging: the relay's FCM token.** Ember 0.10 no longer shares a Google token exchange between calls on its own: a
-  request that awaited another request's exchange could hang in workerd once that request ended. Now
-  `fcmAccessToken` shares an exchange only between callers that pass the same `exchanges` map. The relay passes one
-  per isolate (`ProviderTokens`), so concurrent pages still exchange once between them (G7), as they did on 0.8 and as
-  the relay's own `GoogleTokenCache` does. The relay's tests caught this and pass unchanged. APNs signing is shared
-  per call too now, but a call that signs while another stored a newer token takes that one, so APNs still sees one
-  token update.
-- **What the code needed.** The relay change above. The API, the app and the sync client needed nothing.
+- **Paging: the relay's FCM token.** Ember 0.10 no longer shares a Google token exchange between requests: a request
+  that awaited another request's exchange resumed in that request's I/O context in workerd, and hung once that request
+  ended. `fcmAccessToken` now shares an exchange only between callers that pass the same `exchanges` map, and a relay
+  request asks for one token, so the relay passes none. This narrows G7: a token once exchanged is still shared by
+  every send of the isolate, and a token another send already replaced is used as is, but sends that ask while no
+  token is cached (a cold isolate, or a 401 still being replaced) now exchange once each. Google's token endpoint
+  takes that; a page stuck behind another request's exchange is worse. The relay's three tests of the old sharing say
+  so now. The relay's own `GoogleTokenCache` (the fallback) still shares an exchange across requests; moving it to the
+  same rule is a follow-up. APNs signing is shared per call too now, but a call that signs while another stored a
+  newer token takes that one, so APNs still sees one token update.
+- **What the code needed.** The relay's tests above. The API, the app and the sync client needed nothing.
 - **Better Auth 1.7.17 → 1.7.29.** `@freecorps/ember-auth` 0.10 needs `~1.7.28`. The lockfile holds one copy of each
   Better Auth package. None of the "action required" notes in 1.7.18 to 1.7.29 covers an API or option Brigade uses.
 

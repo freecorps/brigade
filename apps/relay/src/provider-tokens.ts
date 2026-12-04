@@ -3,7 +3,6 @@ import {
   clearApnsTokenCache,
   clearFcmTokenCache,
   fcmAccessToken,
-  type FcmExchanges,
 } from "@freecorps/ember-push";
 import { APNS_TOKEN_TTL_MS, ApnsTokenCache, type ApnsCredentials } from "./apns.ts";
 import { sendWithin } from "./deadline.ts";
@@ -46,12 +45,6 @@ export class ProviderTokens {
   #googleFallbackUntil = 0;
   /** Access tokens FCM answered 401 to (`googleRefused`), newest last. */
   #refusedGoogle: string[] = [];
-  /**
-   * Google exchanges under way, shared by every send of this isolate. Ember 0.10 shares one only within a call unless
-   * it is given this map; the relay passes one per isolate so concurrent pages still exchange once between them (G7),
-   * as the relay's own `GoogleTokenCache` does. Each exchange keeps the relay's deadline (`TOKEN_TIMEOUT_MS`).
-   */
-  #googleExchanges: FcmExchanges = new Map();
 
   /** The APNs provider token for these credentials, and who signed it. Rejects only if no signer can sign. */
   async apns(credentials: ApnsCredentials, now: number): Promise<ApnsToken> {
@@ -147,12 +140,13 @@ export class ProviderTokens {
     };
     let failure: GoogleAuthError;
     try {
-      let token = await fcmAccessToken(ember, false, undefined, this.#googleExchanges);
+      // Each send exchanges on its own while no token is cached: since Ember 0.10 an exchange under way is never shared
+      // across requests, because in workerd a request waiting on another's exchange hangs once that request ends. A
+      // token once exchanged is shared by every send of the isolate.
+      let token = await fcmAccessToken(ember);
       // At most twice: a token a forced exchange gave cannot have been refused already. Forced with the refused token,
-      // so sends that saw it refused exchange once between them, and one another send already replaced is used as is.
-      if (this.#refusedGoogle.includes(token)) {
-        token = await fcmAccessToken(ember, token, undefined, this.#googleExchanges);
-      }
+      // so a token another send already replaced is used as is.
+      if (this.#refusedGoogle.includes(token)) token = await fcmAccessToken(ember, token);
       return token;
     } catch (error) {
       failure = googleError(error);
@@ -183,7 +177,6 @@ export class ProviderTokens {
     this.#apnsFallbackUntil = 0;
     this.#googleFallbackUntil = 0;
     this.#refusedGoogle = [];
-    this.#googleExchanges = new Map();
   }
 
   /**

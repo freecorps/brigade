@@ -561,6 +561,34 @@ device, or over a shard written by 0.5.5: the tests here boot empty shards.
   runtime mounted with `basePath`. 0.8.0 keeps it: `--url https://<api host>/ember` works for `restore`,
   `deploy --preflight` and the others.
 
+**Ember 0.10.0 (2026-12-03), with Better Auth 1.7.29.** Like the 0.8.0 entry, this one comes from reading Ember's
+source between the two tags and running this repository's checks. It has not run in `dev` or production, on a device,
+or over a shard written by 0.8.0.
+
+- **What a shard does on its first boot under 0.10.0.** No table conversion, and the runtime tables stay at version 5.
+  Tables that already exist keep compact format 2. A table _created_ from now on uses compact format 3 by default (no
+  stored creation-time key), and the first one makes the shard's storage marker `3`, which a runtime before 0.10
+  refuses with `StorageFormatTooNew`. This upgrade adds no table. Ember's `Auth` object adds an index on
+  `user(createdAt)` and rebuilds `_ember_outbox` once without the `UNIQUE` on its key. Brigade passes `onUserChange`,
+  so the user journal triggers stay.
+- **Going back to 0.8.** While no format-3 table exists, a Worker built on 0.8 still opens these shards: same runtime
+  table version, same storage marker, and Ember keeps the outbox index 0.8 names for one release for this reason.
+  Nothing here tested that path, so the rule stays: fix forward, and if the code must go back, each shard goes back to
+  the `deploy:<version>` bookmark of this deploy.
+- **Phones on older app builds.** The wire protocol is still version 1. What 0.10 adds (`qbatch`, `zframe`, ephemeral
+  channels, the RUM colo) is negotiated in `hello`, so an app built on the 0.8 client keeps working against a 0.10
+  shard.
+- **Paging: the relay's FCM token.** Ember 0.10 no longer shares a Google token exchange between calls on its own: a
+  request that awaited another request's exchange could hang in workerd once that request ended. Now
+  `fcmAccessToken` shares an exchange only between callers that pass the same `exchanges` map. The relay passes one
+  per isolate (`ProviderTokens`), so concurrent pages still exchange once between them (G7), as they did on 0.8 and as
+  the relay's own `GoogleTokenCache` does. The relay's tests caught this and pass unchanged. APNs signing is shared
+  per call too now, but a call that signs while another stored a newer token takes that one, so APNs still sees one
+  token update.
+- **What the code needed.** The relay change above. The API, the app and the sync client needed nothing.
+- **Better Auth 1.7.17 → 1.7.29.** `@freecorps/ember-auth` 0.10 needs `~1.7.28`. The lockfile holds one copy of each
+  Better Auth package. None of the "action required" notes in 1.7.18 to 1.7.29 covers an API or option Brigade uses.
+
 Kept as they are, on purpose:
 
 - **G1, G6**: Brigade's payload, envelope and delivery rules (critical sounds, CallKit, the handle fallback, a token of

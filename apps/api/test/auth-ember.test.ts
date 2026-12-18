@@ -125,6 +125,26 @@ afterEach(() => {
 });
 
 describe("the Ember engine", () => {
+  test("the password precheck counts one request per sign-in and none for session reads", async () => {
+    const ip = clientIp();
+    const headers = { "cf-connecting-ip": ip };
+    // The fourth person behind one address is still inside Brigade's sign-in limit.
+    for (let i = 0; i < 4; i++) {
+      const response = await route("/auth/sign-in/email", undefined, headers, {
+        method: "POST",
+        body: { email: address("Ana"), password: PASSWORD },
+      });
+      expect(response.status).toBe(401);
+    }
+    expect((await route("/auth/get-session", undefined, headers)).status).toBe(200);
+    const counts = await runInDurableObject(authObject(), (_instance, state) =>
+      state.storage.sql
+        .exec('SELECT key, count FROM "rateLimit" WHERE key LIKE ?', `${ip}|%`)
+        .toArray(),
+    );
+    expect(counts).toEqual([{ key: `${ip}|/sign-in/email`, count: 4 }]);
+  });
+
   test("its cookies are Secure where the instance is served over HTTPS", () => {
     expect(secureCookies({ DASHBOARD_URL: "https://brigade.example.com" })).toBe(true);
     expect(secureCookies({ DASHBOARD_URL: "http://localhost:5173" })).toBe(false);

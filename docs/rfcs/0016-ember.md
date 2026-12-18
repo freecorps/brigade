@@ -598,6 +598,26 @@ or over a shard written by 0.8.0.
 - **Better Auth 1.7.17 → 1.7.29.** `@freecorps/ember-auth` 0.10 needs `~1.7.28`. The lockfile holds one copy of each
   Better Auth package. None of the "action required" notes in 1.7.18 to 1.7.29 covers an API or option Brigade uses.
 
+**Ember 0.11.0 (2026-12-18).** The API, relay, schema tests, sync client and app use the same release. Better Auth
+stays at 1.7.29. These notes cover the published packages and local tests. They do not establish rollback safety
+on an existing deployment.
+
+- **Workspace access.** Ember now answers a session check that threw with `503 auth_unavailable` and a one-second
+  `Retry-After`. Brigade gives the same retry interval and `Cache-Control: no-store` when D1 cannot tell the Worker
+  which engine serves a workspace, or when session lookup or admission fails during token issuance. These checks
+  precede dispatch. A client must still treat a lost HTTP mutation response after dispatch as an unknown outcome.
+- **Reconnects.** A shard can mark a token refusal as a revocation. The sync client passes Ember's `fresh` request
+  to the token provider so the phone discards any primed token and asks with the current session cookie. The
+  dashboard already requests a token every time. Ember backs off across repeated 1013 closes and resends pending
+  mutations with their original ids. The sync tests exercise both paths with Ember's fake server.
+- **Sign-in.** Ember checks the IP limit before password hashing. Brigade keeps its sign-in rule for shared
+  addresses and its separate per-account check in D1. The Auth object test checks that four sign-ins from one IP
+  count four times and a session read adds no count.
+- **Deployment.** The wire protocol stays at version 1 and the runtime schema at 5. The embedded Worker keeps its
+  existing catalog and single Auth object. Setting `ember.shards` above one on an existing single-object store
+  would prevent Auth from starting. Worker-side JWT refresh remains off because workspace admission checks live
+  sessions and membership and issues Brigade's own token (RFC 0017). The push transport is unchanged between tags.
+
 Kept as they are, on purpose:
 
 - **G1, G6**: Brigade's payload, envelope and delivery rules (critical sounds, CallKit, the handle fallback, a token of

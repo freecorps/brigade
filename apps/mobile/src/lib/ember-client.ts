@@ -30,14 +30,15 @@ export function createEmberWorkspaceSync({
   primed?: Minted;
 }): WorkspaceSync {
   const kept = queue ? emberQueue(queue, workspaceId) : undefined;
+  const tokens = emberTokens({
+    url: server.emberToken(workspaceId),
+    cookie,
+    fetch: (url, init) => fetch(url, init),
+    ...(primed ? { primed } : {}),
+  });
   const client = createEmberSyncClient({
     url: server.ember,
-    token: emberTokens({
-      url: server.emberToken(workspaceId),
-      cookie,
-      fetch: (url, init) => fetch(url, init),
-      ...(primed ? { primed } : {}),
-    }),
+    token: (_, options) => tokens(options),
     actor,
     // The token goes in Ember's `hello`, so React Native's own WebSocket needs no headers.
     connectivity: connectivity(),

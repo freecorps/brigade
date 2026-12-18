@@ -84,6 +84,20 @@ test("the client's tokens: the primed one first while it has a minute left, then
   expect(await stale()).toBe("t2");
 });
 
+test("a fresh request discards the primed token even if the session is now refused", async () => {
+  const seen: unknown[] = [];
+  const tokens = emberTokens({
+    url: URL,
+    cookie: () => "session=current",
+    fetch: answer(401, null, seen),
+    primed: { token: "old", expiresAt: T0 + 300_000 },
+    now: () => T0,
+  });
+  expect(await tokens({ fresh: true })).toBeNull();
+  expect(await tokens()).toBeNull();
+  expect(seen).toHaveLength(2);
+});
+
 test("a refused session or membership is no token; a 5xx or an answer without one fails", async () => {
   const make = (status: number, body: unknown = null) =>
     emberTokens({ url: URL, cookie: () => "", fetch: answer(status, body) });

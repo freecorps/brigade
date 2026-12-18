@@ -215,8 +215,14 @@ async function checkShard(db: D1Database, shard: unknown): Promise<Response | un
   try {
     if (workspaceId && (await workspaceEngine(db, workspaceId)) === "ember") return;
     return json({ error: "not_found" }, 404);
-  } catch {
-    console.error(JSON.stringify({ message: "Ember workspace lookup failed", workspaceId }));
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: "Ember workspace lookup failed",
+        workspaceId,
+        error: String(error),
+      }),
+    );
     return json(
       { ok: false, error: { code: "unavailable", message: "Workspace lookup failed" } },
       503,
@@ -286,8 +292,10 @@ export async function issueEmberToken(
     if ((await workspaceEngine(env.DB, workspaceId)) !== "ember") {
       return json({ error: "not_on_ember" }, 409);
     }
-  } catch {
-    console.error(JSON.stringify({ message: "Ember token lookup failed", workspaceId }));
+  } catch (error) {
+    console.error(
+      JSON.stringify({ message: "Ember token lookup failed", workspaceId, error: String(error) }),
+    );
     return json({ error: "unavailable" }, 503, retryHeaders);
   }
   const { actor } = resolved;

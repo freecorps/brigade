@@ -11,7 +11,9 @@ import {
 import grafanaFiring from "../../../packages/schema/tests/fixtures/alerts/grafana-firing.json";
 import { describe, expect, test, vi } from "vite-plus/test";
 import {
+  brigadeEmberAuth,
   EMBER_BODY_MAX,
+  issueEmberToken,
   serveEmber,
   setWorkspaceEngine,
   verifyIdentity,
@@ -228,6 +230,70 @@ describe("the Ember auth hook on an API token", () => {
 });
 
 describe("/ember", () => {
+  test("a failed engine lookup is retryable before a socket, query or mutation reaches Ember", async () => {
+    const lookup = vi.spyOn(env.DB, "prepare").mockImplementation(() => {
+      throw new Error("D1 offline");
+    });
+    try {
+      const shard = workspaceShard("demo");
+      for (const request of [
+        new Request(`${ORIGIN}/ember/ws?shard=${shard}`, { headers: { Upgrade: "websocket" } }),
+        ...["query", "mutation"].map(
+          (kind) =>
+            new Request(`${ORIGIN}/ember/api/${kind}`, {
+              method: "POST",
+              body: JSON.stringify({ shard }),
+            }),
+        ),
+      ]) {
+        const response = await serveEmber(request, env, createExecutionContext());
+        expect(response.status).toBe(503);
+        expect(response.headers.get("Retry-After")).toBe("1");
+        expect(response.headers.get("Cache-Control")).toBe("no-store");
+        expect(await response.json()).toMatchObject({ ok: false, error: { code: "unavailable" } });
+      }
+    } finally {
+      lookup.mockRestore();
+    }
+  });
+
+  test("a session check that could not run is retryable at both token issuance and verification", async () => {
+    const failure = new Error("session store offline");
+    const token = await issueEmberToken(
+      new Request(`${ORIGIN}/ember-token/demo`, { method: "POST" }),
+      env,
+      () => {
+        throw failure;
+      },
+      "demo",
+    );
+    expect(token.status).toBe(503);
+    expect(token.headers.get("Retry-After")).toBe("1");
+    expect(await token.json()).toEqual({ error: "unavailable" });
+
+    await setWorkspaceEngine(env.DB, "demo", "ember", Date.now());
+    const verify = vi.spyOn(brigadeEmberAuth, "verify").mockRejectedValue(failure);
+    try {
+      const response = await serveEmber(
+        new Request(`${ORIGIN}/ember/api/query`, {
+          method: "POST",
+          headers: { Authorization: "Bearer test" },
+          body: JSON.stringify({ shard: workspaceShard("demo"), fn: "workspace:query", args: {} }),
+        }),
+        env,
+        createExecutionContext(),
+      );
+      expect(response.status).toBe(503);
+      expect(response.headers.get("Retry-After")).toBe("1");
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        error: { code: "auth_unavailable" },
+      });
+    } finally {
+      verify.mockRestore();
+    }
+  });
+
   test("serves nothing for a workspace still on WorkspaceDO, and mints it no token", async () => {
     const { cookie, workspaceId } = await owner();
     expect(await workspaceEngine(env.DB, workspaceId)).toBe("brigade");

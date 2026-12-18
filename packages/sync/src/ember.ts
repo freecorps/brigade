@@ -87,9 +87,9 @@ export type EmberSyncClientOptions = {
   url: string | (() => string);
   /**
    * A token for `workspaceId`'s shard (`POST /ember-token/:workspace`), or null when signed out. Called when a
-   * socket opens and again before the token expires.
+   * socket opens and again before the token expires. On revocation Ember asks for a fresh token, bypassing caches.
    */
-  token(workspaceId: string): ReturnType<AuthTokenFetcher>;
+  token(workspaceId: string, ...args: Parameters<AuthTokenFetcher>): ReturnType<AuthTokenFetcher>;
   /** Who runs optimistic mutations, and with which role; the shard takes the actor from the token. */
   actor: Actor | (() => Actor);
   /** Stable per browser tab (Ember de-duplicates a re-sent mutation by it). Default: Ember's own. */
@@ -354,7 +354,7 @@ export class EmberSyncClient implements SyncClientLike {
     const storage = o.storage?.(workspaceId);
     client = new EmberClient({
       url: typeof o.url === "function" ? o.url() : o.url,
-      auth: () => o.token(workspaceId),
+      auth: (...args) => o.token(workspaceId, ...args),
       defaultShard: emberShard(workspaceId),
       // Also what a mutation restored from `storage` runs, whose caller's closure is gone.
       optimisticUpdates: { [WORKSPACE_MUTATE]: this.#optimistic(workspaceId) as OptimisticUpdate },

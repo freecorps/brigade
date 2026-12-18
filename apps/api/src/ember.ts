@@ -30,7 +30,7 @@ import * as ticks from "../ember/ticks.ts";
 import * as workspace from "../ember/workspace.ts";
 import type { Role } from "@freecorps/brigade-schema";
 import { findSession } from "./auth-ember.ts";
-import { memberRole, resolveActor } from "./actor.ts";
+import { memberRole, resolveActor, type ActorResult } from "./actor.ts";
 import { creatorNow, withinLimit } from "./api-tokens.ts";
 import { readBounded } from "./body.ts";
 import type { Auth } from "./auth.ts";
@@ -207,6 +207,24 @@ function shardWorkspace(shard: unknown): string | undefined {
   return WORKSPACE_ID.test(id) ? id : undefined;
 }
 
+// Match Ember 0.11's retryable platform failures even when D1 fails before the runtime sees the request.
+const retryHeaders = { "Retry-After": "1", "Cache-Control": "no-store" };
+
+async function checkShard(db: D1Database, shard: unknown): Promise<Response | undefined> {
+  const workspaceId = shardWorkspace(shard);
+  try {
+    if (workspaceId && (await workspaceEngine(db, workspaceId)) === "ember") return;
+    return json({ error: "not_found" }, 404);
+  } catch {
+    console.error(JSON.stringify({ message: "Ember workspace lookup failed", workspaceId }));
+    return json(
+      { ok: false, error: { code: "unavailable", message: "Workspace lookup failed" } },
+      503,
+      retryHeaders,
+    );
+  }
+}
+
 /**
  * Hands a request under `/ember` to the runtime, only for a workspace whose engine is `ember` (404 otherwise, the
  * same for a path the runtime has but Brigade does not use: admin, storage, actions).
@@ -218,12 +236,9 @@ export async function serveEmber(
 ): Promise<Response> {
   const url = new URL(request.url);
   if (!SERVED.has(url.pathname)) return json({ error: "not_found" }, 404);
-  const notFound = () => json({ error: "not_found" }, 404);
   if (url.pathname === `${EMBER_BASE_PATH}/ws`) {
-    const workspaceId = shardWorkspace(url.searchParams.get("shard"));
-    if (workspaceId === undefined || (await workspaceEngine(env.DB, workspaceId)) !== "ember") {
-      return notFound();
-    }
+    const refused = await checkShard(env.DB, url.searchParams.get("shard"));
+    if (refused) return refused;
     return ember.fetch(request, env as never, ctx);
   }
   if (request.method !== "POST")
@@ -234,12 +249,10 @@ export async function serveEmber(
   try {
     shard = (JSON.parse(body) as { shard?: unknown } | null)?.shard;
   } catch {
-    return notFound();
+    return json({ error: "not_found" }, 404);
   }
-  const workspaceId = shardWorkspace(shard);
-  if (workspaceId === undefined || (await workspaceEngine(env.DB, workspaceId)) !== "ember") {
-    return notFound();
-  }
+  const refused = await checkShard(env.DB, shard);
+  if (refused) return refused;
   // An API token's HTTP calls spend its per-token budget (RFC 0014), as its REST calls do. A socket's frames do not:
   // a socket is one exchange, as a Brigade Sync socket is today.
   const bearer = emberBearer(request, url);
@@ -266,10 +279,16 @@ export async function issueEmberToken(
   if (request.method !== "POST")
     return json({ error: "method_not_allowed" }, 405, { Allow: "POST" });
   if (!WORKSPACE_ID.test(workspaceId)) return json({ error: "invalid_workspace_id" }, 400);
-  const resolved = await resolveActor(request, env, auth, workspaceId, waitUntil);
-  if (!resolved.ok) return resolved.response;
-  if ((await workspaceEngine(env.DB, workspaceId)) !== "ember") {
-    return json({ error: "not_on_ember" }, 409);
+  let resolved: ActorResult;
+  try {
+    resolved = await resolveActor(request, env, auth, workspaceId, waitUntil);
+    if (!resolved.ok) return resolved.response;
+    if ((await workspaceEngine(env.DB, workspaceId)) !== "ember") {
+      return json({ error: "not_on_ember" }, 409);
+    }
+  } catch {
+    console.error(JSON.stringify({ message: "Ember token lookup failed", workspaceId }));
+    return json({ error: "unavailable" }, 503, retryHeaders);
   }
   const { actor } = resolved;
   // A member's token names their session, which the hook checks in D1; only the dev actor (local runs) has none,
@@ -298,11 +317,15 @@ export async function issueEmberToken(
         error: String(error),
       }),
     );
-    return json({ error: "unavailable" }, 503);
+    return json({ error: "unavailable" }, 503, retryHeaders);
   }
   if (!admitted.ok) {
     const status = { not_found: 404, not_a_member: 403, unauthenticated: 401, unavailable: 503 };
-    return json({ error: admitted.code }, status[admitted.code]);
+    return json(
+      { error: admitted.code },
+      status[admitted.code],
+      admitted.code === "unavailable" ? retryHeaders : undefined,
+    );
   }
   const minted = await mintEmberToken(
     env.BETTER_AUTH_SECRET,

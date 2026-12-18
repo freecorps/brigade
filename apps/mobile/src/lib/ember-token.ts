@@ -99,12 +99,13 @@ export function emberTokens({
   primed?: Minted;
   now?: () => number;
   timeoutMs?: number;
-}): () => Promise<string | null> {
+}): (options?: { fresh?: boolean }) => Promise<string | null> {
   let first = primed;
-  return async () => {
+  return async (options) => {
     const ready = first;
     first = undefined;
-    if (ready && ready.expiresAt - now() > 60_000) return ready.token;
+    // After revocation even an unexpired token may predate the change. Discard it for subsequent calls too.
+    if (!options?.fresh && ready && ready.expiresAt - now() > 60_000) return ready.token;
     // A request that hangs fails, so Ember's client asks again on its next connect instead of waiting on it.
     const response = await deadline(
       (signal) =>

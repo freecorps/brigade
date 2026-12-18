@@ -77,7 +77,6 @@ function client(
   extra: Partial<Parameters<typeof createEmberSyncClient>[0]> = {},
 ): EmberSyncClient {
   return createEmberSyncClient({
-    ...extra,
     url: "https://brigade.test/api/ember",
     token: (workspaceId) => (workspaceId === WORKSPACE ? `user:${ana.id}` : null),
     actor: ana,
@@ -85,6 +84,7 @@ function client(
     connectivity: null,
     randomBytes,
     onWarning: () => {},
+    ...extra,
   });
 }
 
@@ -97,6 +97,50 @@ function watch(sync: EmberSyncClient, name: "incidents.active") {
 }
 
 describe("EmberSyncClient", () => {
+  test("a revoked socket asks for a fresh token for the same workspace", async () => {
+    const fake = server();
+    const token = vi.fn((_workspace: string, options?: { fresh?: boolean }) =>
+      options?.fresh ? `user:${ana.id}:4000000000` : `user:${ana.id}`,
+    );
+    const sync = client(fake, { token });
+    try {
+      const { handle } = watch(sync, "incidents.active");
+      await vi.waitFor(() => expect(handle.getSnapshot().status).toBe("ready"));
+      expect(token).toHaveBeenCalledWith(WORKSPACE);
+      const shard = emberShard(WORKSPACE);
+      fake.revokeSockets(shard);
+      await vi.waitFor(() => expect(fake.open(shard)[0]?.identity?.exp).toBe(4000000000));
+      expect(token).toHaveBeenLastCalledWith(WORKSPACE, { fresh: true });
+    } finally {
+      sync.close();
+    }
+  });
+
+  test("a declaration stays pending through a 1013 close and commits once on reconnect", async () => {
+    const fake = server();
+    const shard = emberShard(WORKSPACE);
+    const sync = client(fake);
+    try {
+      const { handle } = watch(sync, "incidents.active");
+      await vi.waitFor(() => expect(handle.getSnapshot().status).toBe("ready"));
+      fake.holdMutations(shard);
+      const id = newId("inc", Date.now(), randomBytes);
+      const result = sync.mutate(WORKSPACE, "incident.declare", { id, title: "Checkout down" });
+      await vi.waitFor(() => expect(fake.heldMutations(shard)).toBe(1));
+      expect(fake.closeHolding(shard)).toBe(1);
+      await vi.waitFor(() => expect(fake.heldMutations(shard)).toBe(1));
+      expect(handle.getSnapshot()).toMatchObject({ pending: true, rows: [{ id, number: null }] });
+      fake.releaseMutations(shard);
+      expect(await result).toEqual({ ok: true });
+      await vi.waitFor(() =>
+        expect(handle.getSnapshot()).toMatchObject({ pending: false, rows: [{ id, number: 1 }] }),
+      );
+      expect(fake.version(shard)).toBe(1);
+    } finally {
+      sync.close();
+    }
+  });
+
   test("a query loads from the workspace's shard, a declare shows at once and is then confirmed", async () => {
     const fake = server();
     const sync = client(fake);

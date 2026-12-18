@@ -211,7 +211,7 @@ export default {
       }
       if (authEngine(env) === "ember") {
         return (
-          (await emberAuth.engine.fetch(request, env as unknown as Record<string, unknown>)) ??
+          (await emberAuth.engine.fetch(request, env as unknown as Record<string, unknown>, ctx)) ??
           json({ error: "not_found" }, 404)
         );
       }

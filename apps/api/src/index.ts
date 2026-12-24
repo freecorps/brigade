@@ -102,7 +102,7 @@ import { within } from "./deadline.ts";
 import { DEVICES_REGISTER_PATH, registerDevices } from "./device-route.ts";
 import { workspaceAlerts } from "./ember-alerts.ts";
 import { workspaceMonitors } from "./ember-monitors.ts";
-import { appSignInRoute, pruneAppSignIns } from "./app-sign-in.ts";
+import { APP_SIGN_IN_PATH, appSignInRoute, pruneAppSignIns } from "./app-sign-in.ts";
 import {
   IDEMPOTENCY_KEY_HEADER,
   ORGANIZATION_ID,
@@ -205,7 +205,21 @@ export default {
     // request needs it, so other routes skip its initialisation. test/auth.test.ts checks that a later request
     // never waits on an earlier one's instance.
     const auth = () => workerAuth(env, ctx, request);
-    if (pathname === AUTH_BASE_PATH || pathname.startsWith(`${AUTH_BASE_PATH}/`)) {
+    const authRoute = pathname === AUTH_BASE_PATH || pathname.startsWith(`${AUTH_BASE_PATH}/`);
+    const qrRoute = pathname === APP_SIGN_IN_PATH || pathname.startsWith(`${APP_SIGN_IN_PATH}/`);
+    // Both routes can issue cookies. Only local Vite runs and the test harness set the dev actor.
+    if (
+      (authRoute || qrRoute) &&
+      authEngine(env) === "ember" &&
+      Reflect.get(env, "SYNC_DEV_ACTOR") !== "1" &&
+      !secureCookies(env)
+    ) {
+      console.error(
+        JSON.stringify({ message: "Ember Auth requires an HTTPS DASHBOARD_URL origin" }),
+      );
+      return json({ error: "not_configured" }, 503, { "Cache-Control": "no-store" });
+    }
+    if (authRoute) {
       const route = pathname.slice(AUTH_BASE_PATH.length);
       if (
         (route.startsWith("/organization/") && !ORGANIZATION_ROUTES.has(route)) ||
@@ -215,13 +229,6 @@ export default {
         return json({ error: "not_found" }, 404);
       }
       if (authEngine(env) === "ember") {
-        // LOCAL_VARS is set only by Vite for dev and tests. The request URL is not deployment evidence.
-        if (Reflect.get(env, "SYNC_DEV_ACTOR") !== "1" && !secureCookies(env)) {
-          console.error(
-            JSON.stringify({ message: "Ember Auth requires an HTTPS DASHBOARD_URL origin" }),
-          );
-          return json({ error: "not_configured" }, 503, { "Cache-Control": "no-store" });
-        }
         return (
           (await emberAuth.engine.fetch(request, env as unknown as Record<string, unknown>, ctx)) ??
           json({ error: "not_found" }, 404)

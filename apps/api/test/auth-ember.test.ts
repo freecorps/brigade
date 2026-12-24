@@ -170,6 +170,24 @@ describe("the Ember engine", () => {
       expect(response.headers.has("Set-Cookie")).toBe(false);
     }
     expect(secureCookies({ DASHBOARD_URL: "https://example.com:443/" })).toBe(true);
+    const qr = await worker.fetch(
+      new Request(ORIGIN + "/app-sign-in/claim", { method: "POST" }),
+      { ...ember, SYNC_DEV_ACTOR: undefined, DASHBOARD_URL: undefined } as Env,
+      createExecutionContext(),
+    );
+    expect(qr.status).toBe(503);
+    for (const deployment of [
+      env,
+      { ...ember, SYNC_DEV_ACTOR: undefined, DASHBOARD_URL: "https://example.com" },
+    ]) {
+      const session = await worker.fetch(
+        new Request(ORIGIN + "/auth/get-session"),
+        deployment,
+        createExecutionContext(),
+      );
+      expect(session.status).toBe(200);
+      expect(await session.json()).toBeNull();
+    }
   });
 
   test("is off unless AUTH_ENGINE says ember", () => {

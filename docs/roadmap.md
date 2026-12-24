@@ -111,7 +111,8 @@ Validate the risky assumptions before writing product code. Each spike produces 
     a minute per member and workspace); rate-limit counters pruned hourly; the widget and the on-call screen name the
     workspace and say "On call in" another one.
   - Done: password and QR sign-in (RFC 0015) and recovery of new workspace reservations (RFC 0004).
-  - Left: mobile OAuth/OIDC with PKCE via the system browser, deployment secrets and migration verification
+  - Left: mobile OAuth/OIDC with PKCE via the system browser
+    ([deferred pending demand from an operator](spikes/mobile-oidc.md)), deployment secrets and migration verification
     per environment, a `baseURL` per environment (`BETTER_AUTH_URL`, the dashboard's
     `/api/auth` origin) once deployed hostnames exist, so email links point at the dashboard rather than the API
     Worker; repairing historical workspaces without a reservation where the Worker died between the D1 write and

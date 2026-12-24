@@ -3298,7 +3298,7 @@ describe("a page the Queue does not bring", () => {
   });
 });
 
-test("a phone test requires a receipt destination", async () => {
+test("a phone test requires a receipt destination and a route for this platform", async () => {
   const phone = {
     deviceId: "phone",
     userId: "member",
@@ -3323,4 +3323,26 @@ test("a phone test requires a receipt destination", async () => {
     ok: false,
     reason: "not_configured",
   });
+  const appleOnly = {
+    ...env,
+    DASHBOARD_URL: "https://brigade.example",
+    APNS_KEY: "fixture",
+    APNS_KEY_ID: "fixture",
+    APNS_TEAM_ID: "fixture",
+    APNS_TOPIC: "example",
+  };
+  expect(await testPush(appleOnly, send, "workspace", phone, content)).toMatchObject({
+    ok: false,
+    reason: "not_configured",
+  });
+  const fallback = { ...relay, ...appleOnly };
+  expect(
+    await testPush(
+      fallback,
+      async () => Response.json({ status: 200 }),
+      "workspace",
+      phone,
+      content,
+    ),
+  ).toMatchObject({ ok: true });
 });

@@ -1086,6 +1086,8 @@ export async function testPush(
     return { ok: false, reason: "not_configured" } as const;
   }
   const routes = await relayRoutes(env, send);
+  // APNs enables the direct route, but Android still needs FCM or one of the relay routes.
+  if (target.platform === "android" && !env.FCM_SERVICE_ACCOUNT?.trim()) delete routes.direct;
   const origin = env.DASHBOARD_URL ? parseOrigin(env.DASHBOARD_URL) : undefined;
   const plan = { urgency: "high" as const, test, id: "brigade-test" };
   const sent = await pushOne(workspace, plan, target, routes, origin, receipts, undefined);

@@ -13,6 +13,7 @@ import {
   UNLIMITED_READS,
   WORKSPACE_LIMIT,
 } from "../src/auth.ts";
+import { recoverWorkspaces } from "../src/workspace-create.ts";
 import worker, { createWorkspace as postWorkspace, workerAuth } from "../src/index.ts";
 import { Shard } from "../src/shard.ts";
 import type { SocketState } from "../src/workspace.ts";
@@ -553,33 +554,65 @@ describe("POST /workspaces", () => {
     });
   });
 
-  test("a shard that fails to provision leaves no workspace behind", async () => {
+  test.each(["before", "after"])("recover a Worker lost %s the shard RPC", async (when) => {
     const ana = await signUp("Ana");
-    const request = new Request(`${ORIGIN}/workspaces`, {
-      method: "POST",
-      headers: { Cookie: ana.cookie, Origin: ORIGIN, "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Doomed" }),
-    });
-    let called = 0;
-    const response = await postWorkspace(request, () =>
-      workerAuth(env, createExecutionContext(), request, async () => {
-        called++;
-        throw new Error("provision failed");
-      }),
+    const headers = { Cookie: ana.cookie, Origin: ORIGIN, "Idempotency-Key": "one" };
+    const body = JSON.stringify({ name: "Ops" });
+    const request = new Request(`${ORIGIN}/workspaces`, { method: "POST", headers, body });
+    const interrupted = {
+      ...env,
+      WORKSPACE: {
+        getByName(id: string) {
+          return {
+            async provision(
+              ...args: Parameters<ReturnType<typeof env.WORKSPACE.getByName>["provision"]>
+            ) {
+              if (when === "after") await env.WORKSPACE.getByName(id).provision(...args);
+              throw new Error("lost response");
+            },
+          };
+        },
+      },
+    } as unknown as Env;
+    const response = await postWorkspace(
+      request,
+      () => workerAuth(env, createExecutionContext(), request),
+      interrupted,
     );
-    expect(called).toBe(1);
-    expect(response.status).toBe(500);
-    const rows = await env.DB.prepare(
-      `select (select count(*) from organization where name = 'Doomed') as workspaces,
-              (select count(*) from member where "userId" = ?) as memberships`,
-    )
-      .bind(ana.user.id)
-      .first<{ workspaces: number; memberships: number }>();
-    expect(rows).toEqual({ workspaces: 0, memberships: 0 });
-    // Never made active either: the dashboard asks for a workspace again.
-    expect((await session(ana.cookie))?.session.activeOrganizationId).toBeNull();
-    // And trying again works.
-    expect((await createWorkspace(ana.cookie, "Doomed")).name).toBe("Doomed");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "provision_pending" });
+    expect(
+      await env.DB.prepare('select count(*) as n from member where "userId"=?')
+        .bind(ana.user.id)
+        .first("n"),
+    ).toBe(0);
+    const retry = () => api("/workspaces", { method: "POST", headers, body });
+    const [first, second] = await Promise.all([
+      retry(),
+      retry(),
+      recoverWorkspaces(env, Date.now() + 120_000),
+    ]);
+    expect(first.status).toBe(201);
+    const { id } = (await first.json()) as { id: string };
+    expect(await second.json()).toEqual({ id, name: "Ops" });
+    expect(await (await retry()).json()).toEqual({ id, name: "Ops" });
+    expect(
+      (
+        await api("/workspaces", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ name: "Other" }),
+        })
+      ).status,
+    ).toBe(409);
+    expect(
+      await env.DB.prepare('select count(*) as n from member where "userId"=?')
+        .bind(ana.user.id)
+        .first("n"),
+    ).toBe(1);
+    await runInDurableObject(env.WORKSPACE.getByName(id), (_instance, state) => {
+      expect(state.storage.sql.exec("select count(*) as n from outbox").one().n).toBe(1);
+    });
   });
 
   test(`a user belongs to at most ${WORKSPACE_LIMIT} workspaces`, async () => {

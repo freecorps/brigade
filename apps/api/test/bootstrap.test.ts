@@ -121,14 +121,11 @@ describe("POST /setup/first-user", () => {
         TOKEN,
         env.DB,
         auth,
+        () => Promise.reject(new Error("reservation failed")),
       );
     const request = new Request(ORIGIN);
-    // The shard fails after Better Auth made the workspace.
-    const shardFails = await failing(() =>
-      workerAuth(env, createExecutionContext(), request, async () => {
-        throw new Error("shard down");
-      }),
-    );
+    // Before reservation there is no shard to repair.
+    const shardFails = await failing(() => workerAuth(env, createExecutionContext(), request));
     expect(shardFails.status).toBe(500);
     // Better Auth itself fails, before any user.
     const authFails = await failing(() => {
@@ -261,9 +258,9 @@ describe("POST /setup/first-user on the Ember engine", () => {
       TOKEN,
       env.DB,
       () => workerAuth(ember, createExecutionContext(), new Request(ORIGIN)),
+      () => Promise.reject(new Error("reservation failed")),
       {
         ...owners,
-        createWorkspace: () => Promise.reject(new Error("shard down")),
         removeOwner: () => Promise.reject(new Error("object unreachable")),
       },
     );
@@ -291,7 +288,8 @@ describe("POST /setup/first-user on the Ember engine", () => {
       TOKEN,
       env.DB,
       () => workerAuth(ember, createExecutionContext(), new Request(ORIGIN)),
-      { ...owners, createWorkspace: () => Promise.reject(new Error("shard down")) },
+      () => Promise.reject(new Error("reservation failed")),
+      owners,
     );
     expect(response.status).toBe(500);
     expect(await count("user")).toBe(0);

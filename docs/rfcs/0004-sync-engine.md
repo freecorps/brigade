@@ -380,14 +380,21 @@ server → client
   it, in their Vite configs; no environment in `apps/api/wrangler.jsonc` does (`apps/web/test/worker-config.test.ts`
   checks each one), so every deployed Worker answers such an upgrade with `401`. No app relies on it since the
   mobile app signs in. A request with a session always acts as its member, flag or not.
-- **Provisioning:** when Better Auth creates a workspace (D1), the Worker calls `WorkspaceDO.provision()` over RPC.
-  It claims the shard for the workspace and runs `workspace.create` as the new owner, so `workspace.created` goes
-  through the outbox like any mutation (RFC 0005). It is de-duplicated like a socket's mutation and idempotent.
-  `workspace.create` is server-only: it is in `serverMutations`, which only `provision()` runs from, never in the
-  `mutations` a socket's `mutate` is looked up in (a socket sending it gets `unknown_mutation`). If provisioning
-  fails, the Worker deletes the workspace and its membership from D1 again before Better Auth makes it active, and
-  `POST /workspaces` answers `500`, so a workspace never exists without its shard. A Worker that dies between the
-  D1 write and the RPC can still leave one behind (roadmap).
+- **Provisioning.** On either Auth engine, `POST /workspaces` and the first owner reserve a workspace id,
+  owner slot, locale and shard engine in D1 (`workspace_provision`, migration 0018). The reservation counts
+  towards the membership cap, including for invitation acceptance. Only the server runs `workspace.create`,
+  via `WorkspaceDO.provision` or the Ember mutation. The shard commits the workspace and `workspace.created`
+  in the same transaction. A retry on that id is a no-op. D1 publishes the organization and its owner together
+  with the ready flag after confirmation. The owner's D1 session can then select it.
+  A client can reuse an `Idempotency-Key` (1–96 letters, digits, hyphens or underscores) across lost responses.
+  Keys are scoped to the creator. Reuse for a different name or after leaving returns 409. With no key, only
+  outstanding requests by the same owner for the same name coalesce.
+- A lost RPC returns 503 `provision_pending`. The cron retries ten oldest pending intents per tick sweep,
+  moving them to the back first. An interruption before the reservation commits leaves no shard to undo.
+  After dispatch we always complete creation, even when the acknowledgement was lost. A rollback of a
+  **previously announced** orphan would require a server-only tombstone and `workspace.creation_reverted`
+  (workspace id, original creation event id and reason, system actor, once through the same outbox).
+  Historical orphans without a reservation need operator reconciliation. The sweep never guesses ownership.
 
 ## Socket topology
 

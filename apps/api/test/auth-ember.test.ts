@@ -21,7 +21,7 @@ import { sessionCookie } from "./session.ts";
 import { exports } from "cloudflare:workers";
 import { WORKSPACE_LIMIT } from "../src/auth.ts";
 import worker, { authEngine } from "../src/index.ts";
-import { createWorkspaceInD1 } from "../src/workspace-create.ts";
+
 import { serveMigration } from "../src/ember-admin.ts";
 
 const ORIGIN = "http://api.test";
@@ -377,19 +377,28 @@ describe("workspaces on the Ember engine", () => {
     expect(memberships?.n).toBe(WORKSPACE_LIMIT);
   });
 
-  test("a workspace whose shard could not be provisioned is deleted again", async () => {
+  test("concurrent retries on Ember Auth share one workspace and reservation", async () => {
     const max = await signUp("Max");
-    const created = await createWorkspaceInD1(env.DB, { id: max.id, locale: "en" }, "Doomed", () =>
-      Promise.reject(new Error("shard down")),
+    const retry = () =>
+      route(
+        "/workspaces",
+        max.cookie,
+        { "Idempotency-Key": "once" },
+        { method: "POST", body: { name: "Ops" } },
+      );
+    const responses = await Promise.all([retry(), retry(), retry()]);
+    const ids = await Promise.all(
+      responses.map(async (response) => {
+        expect(response.status).toBe(201);
+        return ((await response.json()) as { id: string }).id;
+      }),
     );
-    expect(created).toEqual({ ok: false, code: "internal" });
-    const rows = await env.DB.prepare(
-      `select (select count(*) from organization where name = 'Doomed') as workspaces,
-              (select count(*) from member where "userId" = ?) as memberships`,
-    )
-      .bind(max.id)
-      .first<{ workspaces: number; memberships: number }>();
-    expect(rows).toEqual({ workspaces: 0, memberships: 0 });
+    expect(new Set(ids).size).toBe(1);
+    expect(
+      await env.DB.prepare('select count(*) as n from member where "userId"=?')
+        .bind(max.id)
+        .first("n"),
+    ).toBe(1);
   });
 });
 

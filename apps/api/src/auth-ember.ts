@@ -242,9 +242,10 @@ const copyAfterChange: ProfileSyncHook = async (event, user, { storage, env }) =
  * protocol; the object's options are set once, so from the instance's public address: the dashboard's (the web Worker
  * forwards with the browser's URL, the app reaches the same host), HTTPS on every deployed environment.
  */
-export function secureCookies(env: Record<string, unknown>): boolean {
-  const url = env.DASHBOARD_URL;
-  return typeof url === "string" && url.startsWith("https://");
+export function secureCookies(env: Env | Record<string, unknown>): boolean {
+  const url = Reflect.get(env, "DASHBOARD_URL");
+  if (typeof url !== "string" || !/^https:\/\/[^/?#@\\\s]+\/?$/i.test(url)) return false;
+  return URL.canParse(url);
 }
 
 /**

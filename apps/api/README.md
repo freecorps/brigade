@@ -76,7 +76,9 @@ by itself, since the object starts empty. An instance switches once, by hand:
    `/api/admin/ember/auth/import`) copies D1's users and accounts, password hashes included; ids already there are
    skipped, and `?after=<next>` goes on where an answer stopped.
 3. `wrangler secret put AUTH_ENGINE` with `ember` (a secret, so later deploys of the config keep it). Every session
-   ends there: everyone signs in again with the password they had. `DASHBOARD_URL` must be on HTTPS.
+   ends there: everyone signs in again with the password they had. Set `DASHBOARD_URL` to the HTTPS dashboard
+   origin before switching. A deployed Ember instance returns 503 `not_configured` on Auth routes until it has
+   a valid origin. Check `GET /api/auth/get-session` on the dashboard. Local Vite runs and tests allow HTTP.
 4. The import once more, for anyone who signed up between 2 and 3. It skips ids already on the object, so a password
    changed on D1 between 2 and 3 stays the old one there: keep that gap short, and check D1 for one before switching
    (`account."updatedAt"` and `user."passwordResetAt"` after the import); its owner resets it again on the object.

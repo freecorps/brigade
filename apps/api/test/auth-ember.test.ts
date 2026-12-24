@@ -176,6 +176,7 @@ describe("the Ember engine", () => {
       createExecutionContext(),
     );
     expect(qr.status).toBe(503);
+    expect(await qr.json()).toEqual({ error: "unavailable" });
     for (const deployment of [
       env,
       { ...ember, SYNC_DEV_ACTOR: undefined, DASHBOARD_URL: "https://example.com" },

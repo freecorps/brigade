@@ -217,7 +217,10 @@ export default {
       console.error(
         JSON.stringify({ message: "Ember Auth requires an HTTPS DASHBOARD_URL origin" }),
       );
-      return json({ error: "not_configured" }, 503, { "Cache-Control": "no-store" });
+      // The QR API exposes a single retryable 503 code (RFC 0015).
+      return json({ error: qrRoute ? "unavailable" : "not_configured" }, 503, {
+        "Cache-Control": "no-store",
+      });
     }
     if (authRoute) {
       const route = pathname.slice(AUTH_BASE_PATH.length);

@@ -288,8 +288,8 @@ runs `scripts/check-dist.mjs`: the built files import nothing and verify those d
     once any user exists (409), and a latch row in D1's `rateLimit` table makes two calls at once create one owner
     (the other gets 409 `setup_in_progress`); a latch older than five minutes, left by a run that died, is taken over.
     It creates the account with its address verified (whoever holds the secret runs the instance) and Better Auth's
-    password hash, then a workspace with the account as owner through Better Auth's own create, so the shard is
-    provisioned as for `POST /workspaces`; a failure removes the account and its workspace again and drops the latch. The script generates the password
+    password hash, then a workspace with the account as owner, reserved and retried as for
+    `POST /workspaces` (RFC 0004). A failure before reservation removes the account and drops the latch. The script generates the password
     (24 random bytes) and, unless `--email`, `--name` and `--workspace` say otherwise, `owner@<the instance's host>`,
     "Owner" and "Brigade"; it sends them only over HTTPS (or to localhost), follows no redirect, and prints the address and password once,
     warning that a made-up address cannot receive a reset.

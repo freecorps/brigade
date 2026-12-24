@@ -25,7 +25,6 @@ import {
   countRequest,
   createAuth,
   pruneRateLimits,
-  WORKSPACE_LIMIT_CODE,
   type Auth,
   type AuthBindings,
 } from "./auth.ts";
@@ -71,7 +70,7 @@ import {
   type RelaySetup,
 } from "./relay-instance.ts";
 import { resolveLocale } from "@freecorps/brigade-i18n";
-import { createWorkspaceInD1 } from "./workspace-create.ts";
+import { createWorkspaceInD1, recoverWorkspaces } from "./workspace-create.ts";
 import { BOOTSTRAP_PATH, bootstrapFirstUser, type OwnerMaker } from "./bootstrap.ts";
 import {
   EMBER_BASE_PATH,
@@ -248,6 +247,7 @@ export default {
         (env as SetupEnv).BOOTSTRAP_TOKEN,
         env.DB,
         auth,
+        (id, name) => firstWorkspace(env, id, name),
         authEngine(env) === "ember" ? emberOwners(env) : undefined,
       );
     }
@@ -390,6 +390,11 @@ export default {
     // Ticks an Ember shard's scheduler gave up on (#192, src/ember-ticks.ts), every few minutes. Never throws.
     if (new Date(controller.scheduledTime).getUTCMinutes() % TICK_SWEEP_EVERY_MINUTES === 0) {
       ctx?.waitUntil(sweepEmberTicks(env));
+      ctx?.waitUntil(
+        recoverWorkspaces(env, Date.now()).catch(() =>
+          console.error(JSON.stringify({ message: "workspace recovery failed" })),
+        ),
+      );
     }
     if (new Date(controller.scheduledTime).getUTCMinutes() === RATE_LIMIT_PRUNE_MINUTE) {
       ctx?.waitUntil(
@@ -958,14 +963,12 @@ export async function listWorkspaces(
 
 /**
  * `POST /workspaces` `{ name }`: creates a workspace for the signed-in user, who becomes its owner, and makes
- * it the session's active workspace. Better Auth writes the organization and the membership to D1; its
- * `afterCreateOrganization` hook provisions the shard (`workspace.created` in its outbox); if that fails, the
- * workspace is deleted again and this answers 500.
+ * it active in D1 sessions. Both engines reserve and publish through the same journal (RFC 0004).
  */
 export async function createWorkspace(
   request: Request,
   lazyAuth: () => Auth,
-  env?: Env,
+  env: Env,
 ): Promise<Response> {
   if (request.method !== "POST") {
     return json({ error: "method_not_allowed" }, 405, {
@@ -995,44 +998,36 @@ export async function createWorkspace(
   );
   if (!name.ok) return json({ error: "invalid_args", issues: name.issues }, 400);
 
-  // On the Ember engine (RFC 0017) there is no organization plugin: Brigade writes the workspace to D1 itself.
-  if (env && authEngine(env) === "ember") {
-    const locale = Reflect.get(session.user, "locale");
-    try {
-      const created = await createWorkspaceInD1(
-        env.DB,
-        {
-          id: session.user.id,
-          locale: resolveLocale(typeof locale === "string" ? locale : undefined),
-        },
-        name.value,
-        provisionWith(env),
-      );
-      if (created.ok) return json({ id: created.id, name: created.name }, 201);
-      return created.code === "workspace_limit"
-        ? json({ error: "workspace_limit" }, 403)
-        : json({ error: "internal" }, 500);
-    } catch (error) {
-      console.error(
-        JSON.stringify({ message: "Creating a workspace failed", error: String(error) }),
-      );
-      return json({ error: "internal" }, 500);
-    }
-  }
+  const key = request.headers.get("Idempotency-Key");
+  if (key !== null && !/^[A-Za-z0-9_-]{1,96}$/.test(key))
+    return json({ error: "invalid_args" }, 400);
+  const locale = Reflect.get(session.user, "locale");
   try {
-    const workspace = await auth.api.createOrganization({
-      // The slug is only a unique handle for now; the id names the shard.
-      body: { name: name.value, slug: `ws-${crypto.randomUUID()}` },
-      headers: request.headers,
-    });
-    if (!workspace) return json({ error: "internal" }, 500);
-    return json({ id: workspace.id, name: workspace.name }, 201);
-  } catch (error) {
-    if (Reflect.get(Object(Reflect.get(Object(error), "body")), "code") === WORKSPACE_LIMIT_CODE) {
-      return json({ error: "workspace_limit" }, 403);
+    const created = await createWorkspaceInD1(
+      env,
+      {
+        id: session.user.id,
+        locale: resolveLocale(typeof locale === "string" ? locale : undefined),
+      },
+      name.value,
+      key,
+    );
+    if (!created.ok) {
+      if (created.code === "workspace_limit") return json({ error: created.code }, 403);
+      if (created.code === "request_conflict") return json({ error: created.code }, 409);
+      return json({ error: created.code }, 503, { "Retry-After": "5" });
     }
-    console.error(JSON.stringify({ message: "Creating a workspace failed", error: String(error) }));
-    return json({ error: "internal" }, 500);
+    if (authEngine(env) === "d1") {
+      await env.DB.prepare(
+        'update session set "activeOrganizationId" = ? where id = ? and "userId" = ?',
+      )
+        .bind(created.id, session.session.id, session.user.id)
+        .run();
+    }
+    return json({ id: created.id, name: created.name }, 201);
+  } catch {
+    console.error(JSON.stringify({ message: "creating a workspace failed" }));
+    return json({ error: "unavailable" }, 503);
   }
 }
 
@@ -1875,18 +1870,14 @@ export function emberOwners(env: Env): OwnerMaker {
   return {
     createOwner: async (owner) =>
       ((await onObject(env, "brigadeCreateOwner", { body: owner })) as { id: string }).id,
-    createWorkspace: async (ownerId, name) => {
-      const created = await createWorkspaceInD1(
-        env.DB,
-        { id: ownerId, locale: "en" },
-        name,
-        provisionWith(env),
-      );
-      if (!created.ok) throw new Error(`creating the first workspace failed: ${created.code}`);
-      return created.id;
-    },
     removeOwner: async (ownerId) => {
       await onObject(env, "brigadeRemoveOwner", { body: { id: ownerId } });
     },
   };
+}
+
+async function firstWorkspace(env: Env, id: string, name: string) {
+  const created = await createWorkspaceInD1(env, { id, locale: "en" }, name, "bootstrap");
+  if (!created.ok) return null;
+  return created.id;
 }

@@ -527,7 +527,8 @@ export class Invitations {
           .prepare(
             `select
                (select count(*) from member where "organizationId" = ?1) as members,
-               (select count(*) from member where "userId" = ?2) as memberships,
+               (select count(*) from member where "userId" = ?2)
+                 + (select count(*) from workspace_provision where ownerId = ?2 and ready = 0) as memberships,
                (select count(*) from member where "organizationId" = ?1 and "userId" = ?2) as already`,
           )
           .bind(workspaceId, invitee.id)
@@ -548,7 +549,8 @@ export class Invitations {
             .prepare(
               `update invitation set status = 'accepted'
                where id = ?1 and status = 'pending' and "expiresAt" > ?2 and lower(email) = ?3
-                 and (select count(*) from member where "userId" = ?4) < ?5
+                 and (select count(*) from member where "userId" = ?4)
+                     + (select count(*) from workspace_provision where ownerId = ?4 and ready = 0) < ?5
                  and (select count(*) from member where "organizationId" = ?6) < ?7`,
             )
             .bind(

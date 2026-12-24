@@ -16,7 +16,6 @@ import { readBounded } from "./body.ts";
  */
 export type OwnerMaker = {
   createOwner(owner: { email: string; name: string; password: string }): Promise<string>;
-  createWorkspace(ownerId: string, name: string): Promise<string>;
   removeOwner(ownerId: string): Promise<void>;
 };
 
@@ -46,6 +45,7 @@ export async function bootstrapFirstUser(
   token: string | undefined,
   db: D1Database,
   lazyAuth: () => Auth,
+  makeWorkspace: (id: string, name: string) => Promise<string | null>,
   owners?: OwnerMaker,
 ): Promise<Response> {
   // A secret stored with a trailing newline (piped from `echo`) still matches what the script sends.
@@ -109,41 +109,45 @@ export async function bootstrapFirstUser(
 
     if (owners) {
       userId = await owners.createOwner({ email, name: name.value, password });
-      const workspaceId = await owners.createWorkspace(userId, workspace.value);
-      return json({ userId, workspaceId, email }, 201);
+    } else {
+      const auth = lazyAuth();
+      const context = await auth.$context;
+      const hash = await context.password.hash(password);
+      const user = await context.internalAdapter.createUser(
+        {
+          email,
+          name: name.value,
+          emailVerified: true,
+        },
+        { method: "email-password" },
+      );
+      userId = user.id;
+      await context.internalAdapter.linkAccount({
+        userId: user.id,
+        providerId: "credential",
+        accountId: user.id,
+        password: hash,
+      });
     }
-    const auth = lazyAuth();
-    const context = await auth.$context;
-    const hash = await context.password.hash(password);
-    const user = await context.internalAdapter.createUser(
-      {
-        email,
-        name: name.value,
-        emailVerified: true,
-      },
-      { method: "email-password" },
-    );
-    userId = user.id;
-    await context.internalAdapter.linkAccount({
-      userId: user.id,
-      providerId: "credential",
-      accountId: user.id,
-      password: hash,
-    });
-    // Server-side with `userId`: Better Auth's own create, so the organization hooks run (the name check, the shard).
-    const created = await auth.api.createOrganization({
-      body: { name: workspace.value, slug: `ws-${crypto.randomUUID()}`, userId: user.id },
-    });
-    if (!created) throw new Error("no workspace");
-    return json({ userId: user.id, workspaceId: created.id, email }, 201);
+    // A lost shard response can mean the announcement committed. Keep the owner for recovery.
+    const workspaceId = await makeWorkspace(userId, workspace.value);
+    if (!workspaceId) return json({ error: "provision_pending" }, 503);
+    return json({ userId, workspaceId, email }, 201);
   } catch (error) {
     console.error(
       JSON.stringify({ message: "creating the first user failed", error: String(error) }),
     );
-    // Back to no user, so the script can run again: any workspace the run made (the only ones on a new instance),
-    // then the user, whose accounts, sessions and memberships go with it (`on delete cascade`).
+    // Only a failure before reservation can undo the account. After dispatch always repair forward.
     try {
       if (userId) {
+        if (
+          await db
+            .prepare("select 1 from workspace_provision where ownerId = ?")
+            .bind(userId)
+            .first()
+        ) {
+          return json({ error: "provision_pending" }, 503);
+        }
         // On the object too; its D1 copy goes below whether or not the object could be reached.
         try {
           await owners?.removeOwner(userId);
@@ -152,14 +156,7 @@ export async function bootstrapFirstUser(
             JSON.stringify({ message: "removing the first owner failed", error: String(error) }),
           );
         }
-        await db.batch([
-          db
-            .prepare(
-              `delete from organization where id in (select "organizationId" from member where "userId" = ?)`,
-            )
-            .bind(userId),
-          db.prepare(`delete from "user" where id = ?`).bind(userId),
-        ]);
+        await db.prepare('delete from "user" where id = ?').bind(userId).run();
       }
     } finally {
       await release();

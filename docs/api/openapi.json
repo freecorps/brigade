@@ -463,10 +463,22 @@
           "Workspaces"
         ],
         "summary": "Create a workspace",
-        "description": "The signed-in user becomes its owner, and it becomes the session's active workspace. Bodies over 4 KiB are refused. A `400` for a bad name lists the problems in `issues`.",
+        "description": "The signed-in user becomes its owner, and it becomes the session's active workspace. Bodies over 4 KiB are refused. A `400` for a bad name lists the problems in `issues`. Retry pending creation with the same key.",
         "security": [
           {
             "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "A stable id for this owner's creation request.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,96}$"
+            },
+            "required": false
           }
         ],
         "requestBody": {
@@ -564,8 +576,8 @@
               }
             }
           },
-          "500": {
-            "description": "Failed. Not retried by itself.",
+          "409": {
+            "description": "Conflicts with the current state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -574,7 +586,29 @@
                     "error": {
                       "type": "string",
                       "enum": [
-                        "internal"
+                        "request_conflict"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Unavailable for now: retry.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string",
+                      "enum": [
+                        "provision_pending",
+                        "unavailable"
                       ]
                     }
                   },

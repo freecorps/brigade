@@ -5,7 +5,7 @@
 // committed is owed to `invitations:repair` and answers `not_applied`, as on the DO.
 
 import { type Actor, type Role, type WorkspaceLocale } from "@freecorps/brigade-schema";
-import { setWorkspaceEngine, workspaceEngine } from "./ember.ts";
+import { workspaceEngine } from "./ember.ts";
 import { emberMutation } from "./ember-workspace.ts";
 import {
   Invitations,
@@ -230,6 +230,10 @@ export async function provisionWorkspace(
   );
   // Already provisioned (a retry): fine, as on the DO.
   if (!result.ok && result.error.code !== "conflict") return { ok: false, code: result.error.code };
-  await setWorkspaceEngine(env.DB, workspace.id, "ember", Date.now());
+  // A late provisioning replay must never reverse a subsequent migration.
+  await env.DB.prepare(`insert into workspace_engine ("workspaceId", engine, "switchedAt")
+    values (?, 'ember', ?) on conflict ("workspaceId") do nothing`)
+    .bind(workspace.id, Date.now())
+    .run();
   return { ok: true };
 }

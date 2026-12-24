@@ -84,7 +84,9 @@ describe("OutboxDrain", () => {
     await withDrain(3, send, async (drain, sql) => {
       const before = ids(sql);
       expect(drain.nextWake(NOW)).toBe(NOW);
-      expect(await drain.drain(NOW)).toBe(3);
+      const sentAfter = Date.now();
+      expect(await drain.drain(sentAfter - 30_000)).toBe(3);
+      expect(drain.sample().lastSentAt).toBeGreaterThanOrEqual(sentAfter);
       expect(batches).toEqual([before]);
       expect(drain.backlog()).toBe(0);
       expect(drain.nextWake(NOW)).toBeNull();

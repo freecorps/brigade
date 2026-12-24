@@ -178,7 +178,7 @@ export class OutboxDrain {
         this.sql.exec("delete from outbox where seq <= ?", last);
         if (rows.some((row) => row.body !== null)) {
           try {
-            this.setState("last_sent", now);
+            this.setState("last_sent", Date.now());
           } catch {
             this.log("outbox progress timestamp unavailable", {});
           }

@@ -211,7 +211,9 @@ function ResumeIncident({ target }: { target: IncidentReturn }) {
           className="h-auto min-h-11 whitespace-normal [overflow-wrap:anywhere]"
           onClick={() => open(one.id)}
         >
-          {one.name}
+          {choices.some((other) => other.id !== one.id && other.name === one.name)
+            ? `${one.name} (${one.id})`
+            : one.name}
         </Button>
       ))}
     </AuthPage>

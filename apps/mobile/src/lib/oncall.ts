@@ -162,3 +162,16 @@ export function coverArgs(scheduleId: string, userId: string, now: number, hours
   const start = Math.floor(now / MINUTE) * MINUTE;
   return { scheduleId, userId, start, end: start + hours * HOUR };
 }
+
+/** Absolute instants keep repeated hours distinct. The start choices use the same elapsed hours as Cover now. */
+export function coverageTimes(after: number) {
+  const minute = Math.floor(after / MINUTE) * MINUTE;
+  return COVER_HOURS.map((hours) => minute + hours * HOUR);
+}
+
+/** Check again on confirmation. Offline mutations would otherwise be queued until reconnect. */
+export function coverageRefusal(start: number, now: number, online: boolean) {
+  if (!online) return "offline";
+  if (start <= now) return "expired";
+  return null;
+}

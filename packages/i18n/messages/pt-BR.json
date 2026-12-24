@@ -1481,6 +1481,11 @@
       }
     }
   ],
+  "coverage_plan": "Agendar minha cobertura",
+  "coverage_save": "Confirmar cobertura",
+  "coverage_expired": "Escolha outro início. Esse horário já passou.",
+  "coverage_offline": "Reconecte para agendar a cobertura. Nada foi enviado.",
+  "coverage_overlap": "Em caso de sobreposição, vale a última substituição adicionada.",
   "oncall_cover": [
     {
       "declarations": [

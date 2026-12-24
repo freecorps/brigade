@@ -30,7 +30,15 @@ import { useMember } from "@/components/session";
 import { useLocale } from "@/hooks/use-locale";
 import { useTheme } from "@/hooks/use-theme";
 import { useOtherWorkspaces } from "@/components/widget";
-import { COVER_HOURS, coverArgs, queriesStatus, statusTime, type Shift } from "@/lib/oncall";
+import {
+  COVER_HOURS,
+  coverArgs,
+  coverageTimes,
+  coverageRefusal,
+  queriesStatus,
+  statusTime,
+  type Shift,
+} from "@/lib/oncall";
 
 /** The tab's headline: on call now, or not. */
 const ON_CALL_GLYPH: Glyph = {
@@ -106,6 +114,48 @@ export function OnCall() {
         void addOverride({ id: client.newId("ovr"), ...args }).then(report(schedule.name));
       },
     );
+  // Development prototype. Choose absolute instants, then preview both clocks before writing.
+  const [plan, setPlan] = useState<{ scheduleId: string; start: number; end: number } | null>(null);
+  const planned = view.schedules.find(({ schedule }) => schedule.id === plan?.scheduleId)?.schedule;
+  const planCoverage = () =>
+    choose(
+      m.coverage_plan(),
+      view.schedules.map(({ schedule }) => ({ value: schedule.id, label: schedule.name })),
+      (scheduleId) => {
+        const start = coverageTimes(Date.now())[0]!;
+        setPlan({ scheduleId, start, end: coverageTimes(start)[1]! });
+      },
+    );
+  const changeTime = (field: "start" | "end") => {
+    if (!plan || !planned) return;
+    const after = field === "start" ? Date.now() : plan.start;
+    choose(
+      m.oncall_field({ field }),
+      coverageTimes(after).map((value) => ({
+        value,
+        label: handoffTime(value, planned.timeZone, locale),
+      })),
+      (value) => {
+        const duration = plan.end - plan.start;
+        setPlan(
+          field === "start"
+            ? { ...plan, start: value, end: value + duration }
+            : { ...plan, end: value },
+        );
+      },
+    );
+  };
+  const confirmCoverage = () => {
+    if (!plan || !planned) return;
+    const online = client.connectionState(workspaceId) === "open";
+    const refusal = coverageRefusal(plan.start, Date.now(), online);
+    if (refusal) {
+      Alert.alert(refusal === "offline" ? m.coverage_offline() : m.coverage_expired());
+      return;
+    }
+    setPlan(null);
+    void addOverride({ id: client.newId("ovr"), userId, ...plan }).then(report(planned.name));
+  };
   const remove = (row: OverrideRow, schedule: ScheduleRow) =>
     Alert.alert(mine("remove_mine", { name: schedule.name }), undefined, [
       { text: m.oncall_action({ action: "cancel" }), style: "cancel" },
@@ -162,6 +212,10 @@ export function OnCall() {
       .filter(Boolean)
       .join(" · "),
   ];
+  const clock = (at: number, zone: string) =>
+    [zone, ...(zone === timeZone ? [] : [timeZone])]
+      .map((tz) => handoffTime(at, tz, locale))
+      .join("\n");
   const upcoming = onCall ? view.next : view.next.slice(1);
   // Every schedule in one zone: said once under "On call now" rather than on each row.
   const zones = new Set(view.schedules.map((item) => item.schedule.timeZone));
@@ -240,6 +294,38 @@ export function OnCall() {
           {status === "ready" && upcoming.length > 0 ? (
             <FieldGroup.Section title={mine("next")}>
               {upcoming.map((shift) => shiftRow(shift))}
+            </FieldGroup.Section>
+          ) : null}
+
+          {__DEV__ && canOverride && status === "ready" && view.schedules.length > 0 ? (
+            <FieldGroup.Section title={m.coverage_plan()}>
+              <ListItem onPress={planCoverage}>
+                <Text textStyle={{ color: colors.primary }}>
+                  {planned?.name ?? m.oncall_action({ action: "add_override" })}
+                </Text>
+              </ListItem>
+              {plan && planned ? (
+                <>
+                  {(["start", "end"] as const).map((field) => (
+                    <ListItem
+                      key={field}
+                      supportingText={clock(plan[field], planned.timeZone)}
+                      onPress={() => changeTime(field)}
+                    >
+                      <Text>{m.oncall_field({ field })}</Text>
+                    </ListItem>
+                  ))}
+                  <ListItem onPress={confirmCoverage}>
+                    <Text textStyle={{ color: colors.primary }}>{m.coverage_save()}</Text>
+                  </ListItem>
+                  <ListItem onPress={() => setPlan(null)}>
+                    <Text>{m.oncall_action({ action: "cancel" })}</Text>
+                  </ListItem>
+                  <FieldGroup.SectionFooter>
+                    <FooterText>{m.coverage_overlap()}</FooterText>
+                  </FieldGroup.SectionFooter>
+                </>
+              ) : null}
             </FieldGroup.Section>
           ) : null}
 

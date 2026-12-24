@@ -1481,6 +1481,11 @@
       }
     }
   ],
+  "coverage_plan": "Plan my coverage",
+  "coverage_save": "Confirm coverage",
+  "coverage_expired": "Choose a new start time. This time has passed.",
+  "coverage_offline": "Reconnect to schedule coverage. Nothing was sent.",
+  "coverage_overlap": "During an overlap, the most recently added override wins.",
   "oncall_cover": [
     {
       "declarations": [

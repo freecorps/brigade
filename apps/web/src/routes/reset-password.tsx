@@ -78,19 +78,16 @@ function ResetPassword() {
   if (state === "done") {
     return (
       <AuthPage title={text("done_title")} description={text("done_body")} focusTitle>
-        {invitation ? (
-          <Link
-            to="/sign-in"
-            search={{ invitation }}
-            className="font-medium text-primary underline"
-          >
-            {text("continue_invitation")}
-          </Link>
-        ) : (
-          <p className="text-sm">{text("reopen")}</p>
-        )}
-        <Link to="/sign-in" className={buttonVariants({ className: "self-start" })}>
-          {text("sign_in")}
+        {!invitation && <p className="text-sm">{text("reopen")}</p>}
+        <Link
+          to="/sign-in"
+          search={invitation ? { invitation } : {}}
+          className={buttonVariants({
+            className:
+              "h-auto min-h-11 max-w-full self-start whitespace-normal pointer-fine:h-auto",
+          })}
+        >
+          {text(invitation ? "continue_invitation" : "sign_in")}
         </Link>
         <OpenInApp />
       </AuthPage>

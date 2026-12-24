@@ -176,6 +176,7 @@ describe("invitation recovery", () => {
     );
     await type(input("New password"), "sample password");
     await submit();
+    expect(document.querySelector('a[href="/sign-in"]')).toBeNull();
     expect(document.querySelector(`a[href="/sign-in?invitation=${invitation}"]`)).not.toBeNull();
     expect(recoveryInvitation()).toBeUndefined();
     const app = document.querySelector('a[href^="brigade:"]');

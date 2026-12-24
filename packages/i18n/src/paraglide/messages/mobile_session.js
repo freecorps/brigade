@@ -11,7 +11,7 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | part | output |
 * | --- | --- |
 * | "sign_in_hint" | "New to Brigade? Create an account on the dashboard, then sign in here." |
-* | "no_server" | "This build doesn't say which Brigade to connect to." |
+* | "no_server" | "Enter your team's dashboard address or scan its QR code on another device." |
 * | "account" | "Account" |
 * | "no_workspace" | "Your account isn't in a workspace yet. Create one on the dashboard, then open Brigade again." |
 * | "sign_out_title" | "Sign out of Brigade?" |
@@ -54,7 +54,7 @@ export const mobile_session = /** @type {((inputs: Mobile_SessionInputs, options
 	const locale = experimentalStaticLocale ?? options.locale ?? getLocale()
 	if (locale === "pt-BR") {
 		if (i?.part === "sign_in_hint") return /** @type {LocalizedString} */ (`Novo no Brigade? Crie uma conta no painel e depois entre aqui.`);
-		if (i?.part === "no_server") return /** @type {LocalizedString} */ (`Este build não diz a qual Brigade se conectar.`);
+		if (i?.part === "no_server") return /** @type {LocalizedString} */ (`Digite o endereço do painel da equipe ou leia o QR code em outro aparelho.`);
 		if (i?.part === "account") return /** @type {LocalizedString} */ (`Conta`);
 		if (i?.part === "no_workspace") return /** @type {LocalizedString} */ (`Sua conta ainda não está em um espaço de trabalho. Crie um no painel e abra o Brigade de novo.`);
 		if (i?.part === "sign_out_title") return /** @type {LocalizedString} */ (`Sair do Brigade?`);
@@ -91,7 +91,7 @@ export const mobile_session = /** @type {((inputs: Mobile_SessionInputs, options
 	}
 	{
 		if (i?.part === "sign_in_hint") return /** @type {LocalizedString} */ (`New to Brigade? Create an account on the dashboard, then sign in here.`);
-		if (i?.part === "no_server") return /** @type {LocalizedString} */ (`This build doesn't say which Brigade to connect to.`);
+		if (i?.part === "no_server") return /** @type {LocalizedString} */ (`Enter your team's dashboard address or scan its QR code on another device.`);
 		if (i?.part === "account") return /** @type {LocalizedString} */ (`Account`);
 		if (i?.part === "no_workspace") return /** @type {LocalizedString} */ (`Your account isn't in a workspace yet. Create one on the dashboard, then open Brigade again.`);
 		if (i?.part === "sign_out_title") return /** @type {LocalizedString} */ (`Sign out of Brigade?`);

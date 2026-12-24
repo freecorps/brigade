@@ -40,6 +40,7 @@ export function NativeForm({
   brand,
   title,
   intro,
+  introAction,
   notice,
   fields,
   problem,
@@ -70,6 +71,13 @@ export function NativeForm({
           </RNHostView>
         ) : intro ? (
           <Text style={{ typography: "bodyLarge" }}>{intro}</Text>
+        ) : null}
+        {introAction ? (
+          <Column horizontalAlignment="center" modifiers={[fillMaxWidth()]}>
+            <TextButton onClick={introAction.onPress}>
+              <Text>{introAction.label}</Text>
+            </TextButton>
+          </Column>
         ) : null}
         {notice ? (
           <Text

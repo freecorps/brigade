@@ -19,9 +19,12 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "continue" | "Continue" |
 * | "checking" | "Checking…" |
 * | "scan" | "Scan a QR code" |
-* | "scan_hint" | "On the dashboard, open Use the app." |
-* | "welcome_intro" | "Sign in with the QR code on your team's Brigade dashboard: open Use the app there and scan it. Or sign in with your email and password." |
-* | "password_at" | "Sign in with a password at {host}" |
+* | "scan_hint" | "On another device, open Use the app on your dashboard." |
+* | "switch_server" | "Switch server" |
+* | "current_server" | "Current server" |
+* | "enter_address" | "Enter a server address" |
+* | "scan_again" | "Scan a new code" |
+* | "invite_hint" | "Already invited? Open the link in your email and accept the invitation on the dashboard." |
 * | "invalid" | "Enter the address of a Brigade dashboard, like brigade.example.com." |
 * | "insecure" | "Brigade only connects over HTTPS. Check that the address starts with https://." |
 * | "not_brigade" | "This address is not a Brigade instance." |
@@ -47,7 +50,7 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "ended_title" | "Not signed in" |
 * | "ended_denied" | "The sign-in was denied on the dashboard." |
 * | "ended_wrong_number" | "A different number was typed on the dashboard, so the sign-in ended. Show a new code to try again." |
-* | "ended_timeout" | "The code expired. Show a new one on the dashboard and scan it again." |
+* | "ended_timeout" | "The code expired. Open Use the app on the dashboard and show a new code." |
 * | "ended_delivered" | "This sign-in was already used. Show a new code to sign in." |
 * | "ended_signed_out" | "The dashboard that showed the code signed out, so the sign-in ended." |
 * | "ended_invalid_code" | "This code was already used or has expired. Show a new one on the dashboard." |
@@ -114,9 +117,12 @@ export const mobile_instances = /** @type {((inputs: Mobile_InstancesInputs, opt
 		if (i?.part === "continue") return /** @type {LocalizedString} */ (`Continuar`);
 		if (i?.part === "checking") return /** @type {LocalizedString} */ (`Verificando…`);
 		if (i?.part === "scan") return /** @type {LocalizedString} */ (`Ler um QR code`);
-		if (i?.part === "scan_hint") return /** @type {LocalizedString} */ (`No painel, abra Use o app.`);
-		if (i?.part === "welcome_intro") return /** @type {LocalizedString} */ (`Entre com o QR code do painel do Brigade da sua equipe: abra Use o app lá e leia o código. Ou entre com seu e-mail e senha.`);
-		if (i?.part === "password_at") return /** @type {LocalizedString} */ (`Entrar com senha em ${i?.host}`);
+		if (i?.part === "scan_hint") return /** @type {LocalizedString} */ (`Em outro aparelho, abra Use o app no painel.`);
+		if (i?.part === "switch_server") return /** @type {LocalizedString} */ (`Trocar de servidor`);
+		if (i?.part === "current_server") return /** @type {LocalizedString} */ (`Servidor atual`);
+		if (i?.part === "enter_address") return /** @type {LocalizedString} */ (`Digitar o endereço do servidor`);
+		if (i?.part === "scan_again") return /** @type {LocalizedString} */ (`Ler um novo código`);
+		if (i?.part === "invite_hint") return /** @type {LocalizedString} */ (`Já recebeu um convite? Abra o link no seu e-mail e aceite o convite no painel.`);
 		if (i?.part === "invalid") return /** @type {LocalizedString} */ (`Digite o endereço de um painel do Brigade, como brigade.example.com.`);
 		if (i?.part === "insecure") return /** @type {LocalizedString} */ (`O Brigade só se conecta por HTTPS. Confira se o endereço começa com https://.`);
 		if (i?.part === "not_brigade") return /** @type {LocalizedString} */ (`Este endereço não é uma instância do Brigade.`);
@@ -142,7 +148,7 @@ export const mobile_instances = /** @type {((inputs: Mobile_InstancesInputs, opt
 		if (i?.part === "ended_title") return /** @type {LocalizedString} */ (`Não conectado`);
 		if (i?.part === "ended_denied") return /** @type {LocalizedString} */ (`A entrada foi recusada no painel.`);
 		if (i?.part === "ended_wrong_number") return /** @type {LocalizedString} */ (`Um número diferente foi digitado no painel, então a entrada foi encerrada. Mostre um novo código para tentar de novo.`);
-		if (i?.part === "ended_timeout") return /** @type {LocalizedString} */ (`O código expirou. Mostre um novo no painel e leia de novo.`);
+		if (i?.part === "ended_timeout") return /** @type {LocalizedString} */ (`O código expirou. Abra Use o app no painel e gere outro código.`);
 		if (i?.part === "ended_delivered") return /** @type {LocalizedString} */ (`Esta entrada já foi usada. Mostre um novo código para entrar.`);
 		if (i?.part === "ended_signed_out") return /** @type {LocalizedString} */ (`O painel que mostrou o código saiu da conta, então a entrada foi encerrada.`);
 		if (i?.part === "ended_invalid_code") return /** @type {LocalizedString} */ (`Este código já foi usado ou expirou. Mostre um novo no painel.`);
@@ -203,9 +209,12 @@ export const mobile_instances = /** @type {((inputs: Mobile_InstancesInputs, opt
 		if (i?.part === "continue") return /** @type {LocalizedString} */ (`Continue`);
 		if (i?.part === "checking") return /** @type {LocalizedString} */ (`Checking…`);
 		if (i?.part === "scan") return /** @type {LocalizedString} */ (`Scan a QR code`);
-		if (i?.part === "scan_hint") return /** @type {LocalizedString} */ (`On the dashboard, open Use the app.`);
-		if (i?.part === "welcome_intro") return /** @type {LocalizedString} */ (`Sign in with the QR code on your team's Brigade dashboard: open Use the app there and scan it. Or sign in with your email and password.`);
-		if (i?.part === "password_at") return /** @type {LocalizedString} */ (`Sign in with a password at ${i?.host}`);
+		if (i?.part === "scan_hint") return /** @type {LocalizedString} */ (`On another device, open Use the app on your dashboard.`);
+		if (i?.part === "switch_server") return /** @type {LocalizedString} */ (`Switch server`);
+		if (i?.part === "current_server") return /** @type {LocalizedString} */ (`Current server`);
+		if (i?.part === "enter_address") return /** @type {LocalizedString} */ (`Enter a server address`);
+		if (i?.part === "scan_again") return /** @type {LocalizedString} */ (`Scan a new code`);
+		if (i?.part === "invite_hint") return /** @type {LocalizedString} */ (`Already invited? Open the link in your email and accept the invitation on the dashboard.`);
 		if (i?.part === "invalid") return /** @type {LocalizedString} */ (`Enter the address of a Brigade dashboard, like brigade.example.com.`);
 		if (i?.part === "insecure") return /** @type {LocalizedString} */ (`Brigade only connects over HTTPS. Check that the address starts with https://.`);
 		if (i?.part === "not_brigade") return /** @type {LocalizedString} */ (`This address is not a Brigade instance.`);
@@ -231,7 +240,7 @@ export const mobile_instances = /** @type {((inputs: Mobile_InstancesInputs, opt
 		if (i?.part === "ended_title") return /** @type {LocalizedString} */ (`Not signed in`);
 		if (i?.part === "ended_denied") return /** @type {LocalizedString} */ (`The sign-in was denied on the dashboard.`);
 		if (i?.part === "ended_wrong_number") return /** @type {LocalizedString} */ (`A different number was typed on the dashboard, so the sign-in ended. Show a new code to try again.`);
-		if (i?.part === "ended_timeout") return /** @type {LocalizedString} */ (`The code expired. Show a new one on the dashboard and scan it again.`);
+		if (i?.part === "ended_timeout") return /** @type {LocalizedString} */ (`The code expired. Open Use the app on the dashboard and show a new code.`);
 		if (i?.part === "ended_delivered") return /** @type {LocalizedString} */ (`This sign-in was already used. Show a new code to sign in.`);
 		if (i?.part === "ended_signed_out") return /** @type {LocalizedString} */ (`The dashboard that showed the code signed out, so the sign-in ended.`);
 		if (i?.part === "ended_invalid_code") return /** @type {LocalizedString} */ (`This code was already used or has expired. Show a new one on the dashboard.`);

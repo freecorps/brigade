@@ -296,8 +296,9 @@ version 2 for a device registered with `envelope: 2`, version 1 for any other; t
 `src/screens/instance-details.tsx`, the Account tab and the sign-in screen. As built:
 
 - **Adding one.** The sign-in screen names the host in full ("You are signing in to brigade.example.com") above the
-  form, and offers the phone's other instances and "Another instance"; a build with no instance of its own (a release
-  build without `EXPO_PUBLIC_BRIGADE_URL`) offers it too. "Add an instance" (a sheet, also in the Account tab) takes an
+  email and password fields, even for the default instance. "Switch server" clears both fields and lists saved
+  instances and manual entry. Scanning remains one tap away. A build with no instance of its own offers manual
+  entry and scanning. "Add an instance" (a sheet, also in the Account tab) takes an
   address, a scan, or the build's own instance when it was removed (it comes back as itself, `default`, with its keys,
   after the same checks as any address: an app too old for it says so there). An address changed while it was being
   checked is not added: the screen asks to check the new one.

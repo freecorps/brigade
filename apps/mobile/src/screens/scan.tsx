@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { say } from "@/components/instances";
 import { m } from "@freecorps/brigade-i18n";
@@ -72,6 +72,11 @@ export function Scan() {
     </Pressable>
   );
 
+  const manual = button(say("enter_address"), () => {
+    if (done.current) return;
+    done.current = true;
+    router.replace("/add-instance");
+  });
   return (
     <>
       <Stack.Screen options={{ title: say("scan") }} />
@@ -84,12 +89,8 @@ export function Scan() {
             onBarcodeScanned={scanned}
           />
           <View
-            pointerEvents="none"
             style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
+              gap: 12,
               paddingHorizontal: 24,
               paddingTop: 16,
               paddingBottom: insets.bottom + 24,
@@ -107,16 +108,17 @@ export function Scan() {
             >
               {refused ? say("scan_not_brigade") : say("scan_hint")}
             </Text>
+            {manual}
           </View>
         </View>
       ) : (
-        <View
-          style={{
-            flex: 1,
+        <ScrollView
+          style={{ backgroundColor: colors.background }}
+          contentContainerStyle={{
+            flexGrow: 1,
             justifyContent: "center",
             gap: 24,
             padding: 24,
-            backgroundColor: colors.background,
           }}
         >
           <Text style={{ color: colors.foreground, fontSize: 17, textAlign: "center" }}>
@@ -130,7 +132,8 @@ export function Scan() {
                   m.mobile_session({ part: "open_settings" }),
                   () => void Linking.openSettings(),
                 )}
-        </View>
+          {manual}
+        </ScrollView>
       )}
     </>
   );

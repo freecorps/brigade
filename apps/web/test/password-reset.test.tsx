@@ -150,7 +150,7 @@ describe("the sign-in page", () => {
   test("focuses invalid fields and keeps one password input across a reveal and a throttled double submit", async () => {
     await open("/sign-in", (url) =>
       url.endsWith("/sign-in/email")
-        ? Response.json({}, { status: 429, headers: { "Retry-After": "24" } })
+        ? Response.json({}, { status: 429, headers: { "X-Retry-After": "24" } })
         : Response.json({}),
     );
     const email = input("Email");

@@ -85,7 +85,8 @@ function SignIn() {
         password: values.password,
         fetchOptions: {
           onError: ({ response }) => {
-            retryAfter = response.headers.get("Retry-After");
+            retryAfter =
+              response.headers.get("Retry-After") ?? response.headers.get("X-Retry-After");
           },
         },
       });

@@ -434,6 +434,21 @@ describe("per-recipient evidence", () => {
       ackAt: T + 2000,
     });
   });
+  test("pre-send errors on older rows cannot start an ACK timer", () => {
+    const data = input({
+      incident: ack,
+      deliveries: [
+        delivery({ error: "not_configured", acceptedAt: null }),
+        delivery({ kind: "call", error: "seal_failed", acceptedAt: null }),
+      ],
+    });
+    expect(pageEvidence(data)).toMatchObject({
+      push: { sentAt: null, untilAckMs: null },
+      call: { sentAt: null, untilAckMs: null },
+      ackAt: T + 2000,
+    });
+    expect(whyPaged(data).pages[0]?.deliveries[0]?.row.sentAt).toBeNull();
+  });
   test("duplicates and late receipts from multiple devices preserve the earliest observation", () => {
     const first = delivery({ deliveredAt: T + 800 });
     const rows = [

@@ -220,6 +220,23 @@ describe("delivery.plan, report and confirm", () => {
     expect(store.get("deliveries", id)?.deliveredAt).toBe(T + 1000);
   });
 
+  test("pre-send failures record an attempt but no handoff", () => {
+    const { store, incidentId, eventId, deviceId, plan, id } = setup();
+    plan();
+    const result = run(store, NOTIFIER_ACTOR, "delivery.report", {
+      incidentId,
+      eventId,
+      outcomes: [{ deviceId, ok: false, error: "not_configured", reason: null, ms: 0 }],
+    });
+    expect(result.ok).toBe(true);
+    expect(store.get("deliveries", id)).toMatchObject({
+      attempts: 1,
+      error: "not_configured",
+      sentAt: null,
+      acceptedAt: null,
+    });
+  });
+
   test("a failed attempt keeps its error and APNs' reason; a later success clears it", () => {
     const { store, incidentId, eventId, deviceId, plan, id } = setup();
     plan();

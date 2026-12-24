@@ -152,6 +152,20 @@ const STAGE_RANK: Record<DeliveryStage, number> = {
   delivered: 3,
 };
 
+// Older reports timestamped failures even when the notifier had no route or could not
+// seal a payload. Keep the failure visible without presenting an outbound request.
+function observedDelivery(row: DeliveryRow): DeliveryRow {
+  if (
+    row.sentAt != null &&
+    row.acceptedAt == null &&
+    row.deliveredAt == null &&
+    (row.error === "not_configured" || row.error === "seal_failed" || row.error === "unsupported")
+  ) {
+    return { ...row, sentAt: null };
+  }
+  return row;
+}
+
 export function whyPaged(input: WhyInput): WhyPaged {
   const { incident, userId, now } = input;
   const withStage = (row: DeliveryRow): WhyDelivery => ({
@@ -161,7 +175,7 @@ export function whyPaged(input: WhyInput): WhyPaged {
   });
   const member = input.members.find((row) => row.id === userId);
   const status = !member ? "gone" : member.role === "viewer" ? "viewer" : "responder";
-  const ours = input.deliveries.filter((row) => row.userId === userId);
+  const ours = input.deliveries.filter((row) => row.userId === userId).map(observedDelivery);
   const mine = ours.filter((row) => !isCallDelivery(row));
   const rang = ours.filter(isCallDelivery);
   const failed = input.timeline.flatMap((entry) =>
@@ -368,8 +382,14 @@ export function pageEvidence({
   let push: number | null = null;
   let call: number | null = null;
   let receivedAt: number | null = null;
-  for (const row of deliveries) {
-    if (row.userId !== userId || row.incidentId !== incident.id || row.plannedAt < since) continue;
+  for (const delivery of deliveries) {
+    if (
+      delivery.userId !== userId ||
+      delivery.incidentId !== incident.id ||
+      delivery.plannedAt < since
+    )
+      continue;
+    const row = observedDelivery(delivery);
     if (isCallDelivery(row)) {
       if (row.sentAt != null) call = Math.min(call ?? row.sentAt, row.sentAt);
     } else {

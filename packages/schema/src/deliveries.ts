@@ -299,7 +299,14 @@ export const reportDeliveries = defineMutation({
       // slow device in the same send can hold this report back past another phone's receipt.
       const cap = row.deliveredAt ?? Number.POSITIVE_INFINITY;
       const started = outcome.startedAt ?? ctx.now - outcome.ms;
-      const sentAt = Math.min(cap, ctx.now, Math.max(row.plannedAt, started));
+      const beforeSend =
+        !outcome.ok &&
+        (outcome.error === "not_configured" ||
+          outcome.error === "seal_failed" ||
+          outcome.error === "unsupported");
+      const sentAt = beforeSend
+        ? row.sentAt
+        : Math.min(cap, ctx.now, Math.max(row.plannedAt, started));
       store.update("deliveries", id, {
         sentAt,
         attempts: row.attempts + 1,

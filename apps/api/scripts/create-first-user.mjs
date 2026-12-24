@@ -98,6 +98,13 @@ if (response.status !== 201) {
     .json()
     .then((body) => body?.error)
     .catch(() => undefined);
+  if (error === "provision_pending") {
+    // The account committed even though its workspace needs another attempt.
+    console.log(`Owner created on ${origin.origin}. Save these details and remove BOOTSTRAP_TOKEN.
+  Email:     ${email}
+  Password:  ${process.env.BOOTSTRAP_PASSWORD === undefined ? password : "Saved before setup"}`);
+    fail("Workspace provisioning is pending. Sign in with the saved password after recovery.");
+  }
   fail(
     `Creating the first owner failed (${response.status}). ${reasons[error] ?? reasons[response.status] ?? ""}`.trim(),
   );

@@ -1145,7 +1145,7 @@ async function pushOne(
           : notYours),
       error,
       ...(more.apnsReason === undefined ? {} : { apnsReason: more.apnsReason }),
-      ...(started === undefined ? {} : { startedAt: started }),
+      ...(started === undefined ? {} : { startedAt: started, ms: Date.now() - started }),
     },
     retry: more.retry ?? false,
     ...(more.retryAfter === undefined ? {} : { retryAfter: more.retryAfter }),
@@ -1289,6 +1289,7 @@ async function pushOne(
     return failed("undelivered", "relay_unreachable", { retry: true });
   }
   if (result.ok) {
+    const ms = Date.now() - started;
     // Step 2 of the ladder (RFC 0010): the alert is out, so the phone can ring. Whatever the call does, the alert's
     // outcome stands.
     // A shard from before the member's choice of calls leaves `call` out: its plan's `call` decides.
@@ -1302,6 +1303,7 @@ async function pushOne(
         userId,
         ok: true,
         startedAt: started,
+        ms,
         ...(call === undefined ? {} : { call }),
         ...notYours,
       },
@@ -1416,7 +1418,7 @@ async function ringOne(
     );
     if (result.ok) {
       log("call sent", { device: deviceId });
-      return { ok: true, startedAt: started };
+      return { ok: true, startedAt: started, ms: Date.now() - started };
     }
     const { answer } = result;
     // Never the token, the handle or the envelope.
@@ -1433,6 +1435,7 @@ async function ringOne(
       ok: false,
       error,
       startedAt: started,
+      ms: Date.now() - started,
       ...(apnsReason === undefined ? {} : { apnsReason }),
       // The token (or handle) the call went to, so a device that registered a new one meanwhile keeps it.
       ...(gone
@@ -1443,7 +1446,7 @@ async function ringOne(
     };
   } catch (error) {
     log("call not sent", { device: deviceId, error: String(error) });
-    return { ok: false, error: "relay_unreachable", startedAt: started };
+    return { ok: false, error: "relay_unreachable", startedAt: started, ms: Date.now() - started };
   }
 }
 

@@ -274,7 +274,7 @@ export const reportDeliveries = defineMutation({
         error: v.nullable(v.picklist(DELIVERY_ERRORS)),
         reason: v.nullable(apnsReason),
         ms: v.integer({ min: 0, max: 60_000 }),
-        startedAt: v.omittable(v.integer({ min: 0 })),
+        startedAt: v.omittable(v.integer({ min: 0, max: Number.MAX_SAFE_INTEGER })),
         kind: v.omittable(v.picklist(DELIVERY_KINDS)),
       }),
       // A push and a call for every device.

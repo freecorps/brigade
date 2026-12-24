@@ -254,10 +254,10 @@ function Invitation({ id, email, verified }: { id: string; email: string; verifi
     }
     // `not_applied`: D1 has the membership already, the shard catches up on its own.
     if (result.ok || result.error === "not_applied") {
-      await openWorkspace(
-        result.ok && result.value.workspaceId ? result.value.workspaceId : preview.workspace.id,
-      );
-      await navigate({ to: "/", replace: true });
+      const workspaceId =
+        result.ok && result.value.workspaceId ? result.value.workspaceId : preview.workspace.id;
+      await openWorkspace(workspaceId);
+      await navigate({ to: "/", state: { joinedWorkspace: workspaceId }, replace: true });
       return;
     }
     setBusy(null);

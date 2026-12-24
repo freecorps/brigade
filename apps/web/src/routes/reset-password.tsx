@@ -4,12 +4,18 @@ import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react
 import { LoaderCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthPage } from "@/components/auth-page";
+import { OpenInApp } from "@/components/open-in-app";
 import { usePreferences } from "@/components/preferences";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FormError } from "@/components/ui/field";
 import { authClient } from "@/lib/auth";
 import { usePageTitle } from "@/lib/page-title";
-import { resetPassword, resetTokenFromHash } from "@/lib/password-reset";
+import {
+  recoveryInvitation,
+  rememberInvitation,
+  resetPassword,
+  resetTokenFromHash,
+} from "@/lib/password-reset";
 
 /**
  * Where the password reset email's link lands: `#token=…`, in the fragment, which the browser never sends to a server
@@ -31,6 +37,7 @@ function ResetPassword() {
   const session = authClient.useSession();
   // Read once: the address bar loses it right after.
   const [token] = useState(() => resetTokenFromHash(hash));
+  const [invitation, setInvitation] = useState(() => recoveryInvitation());
   const [state, setState] = useState<State>(token ? "form" : "invalid");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | undefined>();
@@ -53,6 +60,9 @@ function ResetPassword() {
     const outcome = await resetPassword(token, password);
     setBusy(false);
     if (outcome === "done") {
+      // A request started in another tab while this form was open owns its own invitation.
+      if (invitation && recoveryInvitation() === invitation) rememberInvitation();
+      else setInvitation(undefined);
       setState("done");
       // Every session ended, this browser's too: the header stops showing one.
       void session.refetch();
@@ -68,9 +78,18 @@ function ResetPassword() {
   if (state === "done") {
     return (
       <AuthPage title={text("done_title")} description={text("done_body")} focusTitle>
-        <Link to="/sign-in" className={buttonVariants({ className: "self-start" })}>
-          {text("sign_in")}
+        {!invitation && <p className="text-sm">{text("reopen")}</p>}
+        <Link
+          to="/sign-in"
+          search={invitation ? { invitation } : {}}
+          className={buttonVariants({
+            className:
+              "h-auto min-h-11 max-w-full self-start whitespace-normal pointer-fine:h-auto",
+          })}
+        >
+          {text(invitation ? "continue_invitation" : "sign_in")}
         </Link>
+        <OpenInApp />
       </AuthPage>
     );
   }
@@ -83,13 +102,18 @@ function ResetPassword() {
         footer={
           <Link
             to="/sign-in"
+            search={invitation ? { invitation } : {}}
             className="font-medium text-primary underline-offset-4 hover:underline"
           >
             {text("back")}
           </Link>
         }
       >
-        <Link to="/forgot-password" className={buttonVariants({ className: "self-start" })}>
+        <Link
+          to="/forgot-password"
+          search={invitation ? { invitation } : {}}
+          className={buttonVariants({ className: "self-start" })}
+        >
           {text("request_new")}
         </Link>
       </AuthPage>

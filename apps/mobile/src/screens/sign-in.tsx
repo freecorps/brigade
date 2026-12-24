@@ -204,7 +204,11 @@ function SignInForm({ switchServer }: { switchServer: { label: string; onPress: 
       intro={where}
       introAction={busy ? undefined : switchServer}
       notice={noRelay ? sayInstances("no_relay") : undefined}
-      linksFooter={signUpMode === "closed" ? m.auth_error_sign_up_closed() : undefined}
+      linksFooter={
+        signUpMode === "closed"
+          ? [m.auth_error_sign_up_closed(), sayInstances("invite_hint")].join(" ")
+          : undefined
+      }
       fields={[
         {
           key: "email",
@@ -252,7 +256,13 @@ function SignInForm({ switchServer }: { switchServer: { label: string; onPress: 
           ? [
               {
                 label: m.reset_page({ part: "forgot_link", email: "" }),
-                onPress: () => void Linking.openURL(forgotPassword).catch(() => {}),
+                note: sayInstances("browser"),
+                onPress: () =>
+                  void Linking.openURL(forgotPassword).catch(() => {
+                    const message = sayInstances("browser_failed", host);
+                    setFailure(message);
+                    AccessibilityInfo.announceForAccessibility(message);
+                  }),
               },
             ]
           : []),

@@ -32,7 +32,7 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "expired_title" | "This invitation has expired" |
 * | "expired_body" | "Ask whoever invited you to send it again." |
 * | "gone_title" | "This invitation is no longer available" |
-* | "gone_body" | "It was already accepted, declined or revoked." |
+* | "gone_body" | "It was already accepted, declined or revoked. Open your dashboard or ask the person who invited you for a new link." |
 * | "not_found_title" | "Invitation not found" |
 * | "not_found_body" | "Check that you opened the whole link from the email." |
 * | "member_title" | "You're already in {workspace}" |
@@ -73,7 +73,7 @@ export const accept_page = /** @type {((inputs: Accept_PageInputs, options?: { l
 		if (i?.part === "expired_title") return /** @type {LocalizedString} */ (`Este convite expirou`);
 		if (i?.part === "expired_body") return /** @type {LocalizedString} */ (`Peça a quem convidou para enviá-lo de novo.`);
 		if (i?.part === "gone_title") return /** @type {LocalizedString} */ (`Este convite não está mais disponível`);
-		if (i?.part === "gone_body") return /** @type {LocalizedString} */ (`Ele já foi aceito, recusado ou revogado.`);
+		if (i?.part === "gone_body") return /** @type {LocalizedString} */ (`Ele já foi aceito, recusado ou revogado. Abra o painel ou peça um novo link a quem convidou você.`);
 		if (i?.part === "not_found_title") return /** @type {LocalizedString} */ (`Convite não encontrado`);
 		if (i?.part === "not_found_body") return /** @type {LocalizedString} */ (`Confira se você abriu o link inteiro do email.`);
 		if (i?.part === "member_title") return /** @type {LocalizedString} */ (`Você já está em ${i?.workspace}`);
@@ -108,7 +108,7 @@ export const accept_page = /** @type {((inputs: Accept_PageInputs, options?: { l
 		if (i?.part === "expired_title") return /** @type {LocalizedString} */ (`This invitation has expired`);
 		if (i?.part === "expired_body") return /** @type {LocalizedString} */ (`Ask whoever invited you to send it again.`);
 		if (i?.part === "gone_title") return /** @type {LocalizedString} */ (`This invitation is no longer available`);
-		if (i?.part === "gone_body") return /** @type {LocalizedString} */ (`It was already accepted, declined or revoked.`);
+		if (i?.part === "gone_body") return /** @type {LocalizedString} */ (`It was already accepted, declined or revoked. Open your dashboard or ask the person who invited you for a new link.`);
 		if (i?.part === "not_found_title") return /** @type {LocalizedString} */ (`Invitation not found`);
 		if (i?.part === "not_found_body") return /** @type {LocalizedString} */ (`Check that you opened the whole link from the email.`);
 		if (i?.part === "member_title") return /** @type {LocalizedString} */ (`You're already in ${i?.workspace}`);

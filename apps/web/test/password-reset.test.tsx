@@ -9,6 +9,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { PreferencesProvider } from "../src/components/preferences";
 import {
+  recoveryInvitation,
+  rememberInvitation,
   requestPasswordReset,
   resetPassword,
   resetToken,
@@ -88,6 +90,7 @@ let root: Root | undefined;
 
 beforeEach(() => {
   void setLocale("en");
+  rememberInvitation();
   network.requests = [];
 });
 
@@ -145,6 +148,58 @@ async function submit() {
 }
 
 const asked = (path: string) => network.requests.filter((one) => one.url.endsWith(path));
+
+const invitation = "inv_01J00000000000000000000000";
+
+describe("invitation recovery", () => {
+  test("passes a valid invitation through the reset request without sending it to the API", async () => {
+    const router = await open(`/sign-in?invitation=${invitation}`, () => Response.json({}));
+    const href = document.querySelector('a[href^="/forgot-password"]')?.getAttribute("href");
+    expect(href).toBe(`/forgot-password?invitation=${invitation}`);
+    await act(async () => {
+      await router.navigate({ href: href! });
+    });
+    await settle();
+    await type(input("Email"), "ana@example.com");
+    await submit();
+    expect(asked("/request-password-reset").map((one) => one.body)).toEqual([
+      { email: "ana@example.com" },
+    ]);
+    expect(recoveryInvitation()).toBe(invitation);
+    expect(document.querySelector(`a[href="/sign-in?invitation=${invitation}"]`)).not.toBeNull();
+  });
+
+  test("offers an invitation once and passes only the origin to the app", async () => {
+    rememberInvitation(invitation);
+    await open("/reset-password#token=Ab3xQwErTyUiOpAsDfGhJkLz", () =>
+      Response.json({ status: true }),
+    );
+    await type(input("New password"), "sample password");
+    await submit();
+    expect(document.querySelector('a[href="/sign-in"]')).toBeNull();
+    expect(document.querySelector(`a[href="/sign-in?invitation=${invitation}"]`)).not.toBeNull();
+    expect(recoveryInvitation()).toBeUndefined();
+    const app = document.querySelector('a[href^="brigade:"]');
+    expect(app?.getAttribute("href")).toBe(
+      "brigade://connect?server=" + encodeURIComponent(window.location.origin),
+    );
+  });
+
+  test("drops invalid, expired and superseded invitations", () => {
+    rememberInvitation("elsewhere");
+    expect(recoveryInvitation()).toBeUndefined();
+    rememberInvitation(invitation);
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3600001);
+    try {
+      expect(recoveryInvitation()).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+    }
+    rememberInvitation(invitation);
+    rememberInvitation();
+    expect(recoveryInvitation()).toBeUndefined();
+  });
+});
 
 describe("the sign-in page", () => {
   test("focuses invalid fields and keeps one password input across a reveal and a throttled double submit", async () => {

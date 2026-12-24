@@ -11,6 +11,7 @@ import { router } from "expo-router";
 import { useRef, useState } from "react";
 import { AccessibilityInfo } from "react-native";
 import { NativeForm } from "@/components/native-form";
+import { say as sayInstances } from "@/components/instances";
 import { workspaceNameError } from "@/components/new-workspace";
 import { useActiveInstance } from "@/hooks/use-instance";
 import { useSignUpMode } from "@/lib/sign-up-mode";
@@ -123,7 +124,7 @@ export function SignUp() {
   if (signUpMode === "closed") {
     return (
       <NativeForm
-        intro={m.auth_error_sign_up_closed()}
+        intro={[m.auth_error_sign_up_closed(), sayInstances("invite_hint")].join(" ")}
         fields={[]}
         links={[{ label: m.auth_to_sign_in(), onPress: back }]}
       />
@@ -133,6 +134,7 @@ export function SignUp() {
   return (
     <NativeForm
       intro={signUpMode === "invite" ? m.auth_sign_up_invite_only() : m.auth_sign_up_description()}
+      notice={sayInstances("invite_hint")}
       fields={[
         {
           key: "name",

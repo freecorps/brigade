@@ -8,19 +8,25 @@ import { usePreferences } from "@/components/preferences";
 import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/ui/field";
 import { usePageTitle } from "@/lib/page-title";
-import { requestPasswordReset } from "@/lib/password-reset";
+import { isInvitationId } from "@/lib/invitations";
+import { rememberInvitation, requestPasswordReset } from "@/lib/password-reset";
 
 /**
  * "Forgot your password?" from the sign-in page (and the mobile app, which opens it in the browser): asks for the
  * reset email. The answer is the same whether or not the address has an account (RFC 0002 "Auth").
  */
-export const Route = createFileRoute("/forgot-password")({ component: ForgotPassword });
+export const Route = createFileRoute("/forgot-password")({
+  component: ForgotPassword,
+  validateSearch: (search: Record<string, unknown>): { invitation?: string } =>
+    isInvitationId(search.invitation) ? { invitation: search.invitation } : {},
+});
 
 const text = (part: string, email = "") => m.reset_page({ part, email });
 
 function ForgotPassword() {
   usePreferences();
   usePageTitle(text("forgot_page_title"));
+  const { invitation } = Route.useSearch();
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [failure, setFailure] = useState<string | null>(null);
@@ -39,13 +45,20 @@ function ForgotPassword() {
     const address = email.trim();
     const outcome = await requestPasswordReset(address);
     setBusy(false);
-    if (outcome === "sent") setSentTo(address);
+    if (outcome === "sent") {
+      rememberInvitation(invitation);
+      setSentTo(address);
+    }
     // `rate_limited`, `not_configured`, `failed`: parts of the same message.
     else setFailure(text(outcome));
   };
 
   const back = (
-    <Link to="/sign-in" className="font-medium text-primary underline-offset-4 hover:underline">
+    <Link
+      to="/sign-in"
+      search={invitation ? { invitation } : {}}
+      className="font-medium text-primary underline-offset-4 hover:underline"
+    >
       {text("back")}
     </Link>
   );

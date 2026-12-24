@@ -1,6 +1,7 @@
 import { m } from "@freecorps/brigade-i18n";
 import { createFileRoute } from "@tanstack/react-router";
 import { Page } from "@/components/app-shell";
+import { OpenInApp } from "@/components/open-in-app";
 import { AddressQrCard, AppSignInCard } from "@/components/app-sign-in-card";
 import { usePreferences } from "@/components/preferences";
 import { RequireWorkspace } from "@/components/session";
@@ -37,9 +38,17 @@ function UseTheApp() {
           {m.use_app({ part: "page_description" })}
         </p>
       </header>
+      <div className="sm:pointer-fine:hidden">
+        <OpenInApp />
+      </div>
       <UseAppCard />
       <AppSignInCard />
-      <AddressQrCard />
+      <details>
+        <summary className="min-h-11 cursor-pointer py-3 font-medium focus-visible:ring-3 focus-visible:ring-ring">
+          {m.app_sign_in({ part: "address_title", device: "", time: "" })}
+        </summary>
+        <AddressQrCard />
+      </details>
     </Page>
   );
 }

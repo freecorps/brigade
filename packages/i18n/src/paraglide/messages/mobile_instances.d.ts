@@ -23,6 +23,8 @@ export type Mobile_InstancesInputs = {
 * | "current_server" | "Current server" |
 * | "enter_address" | "Enter a server address" |
 * | "scan_again" | "Scan a new code" |
+* | "browser" | "Opens in your browser. Return here with your new password." |
+* | "browser_failed" | "Couldn’t open the browser. Go to {host}/forgot-password, then return here." |
 * | "invite_hint" | "Already invited? Open the link in your email and accept the invitation on the dashboard." |
 * | "invalid" | "Enter the address of a Brigade dashboard, like brigade.example.com." |
 * | "insecure" | "Brigade only connects over HTTPS. Check that the address starts with https://." |

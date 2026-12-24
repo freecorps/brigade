@@ -309,7 +309,8 @@ describe("call rows (RFC 0010)", () => {
         incidentId,
         eventId,
         outcomes: [
-          { deviceId, ok: true, error: null, reason: null, ms: 40 },
+          // The push took 40 ms. The call and the rest of the batch finished much later.
+          { deviceId, ok: true, error: null, reason: null, ms: 40, startedAt: T + 100 },
           {
             deviceId,
             ok: false,
@@ -329,7 +330,11 @@ describe("call rows (RFC 0010)", () => {
       failed: 0,
       calls: { accepted: 0, failed: 1 },
     });
-    expect(store.get("deliveries", id)).toMatchObject({ error: null, acceptedAt: T + 1000 });
+    expect(store.get("deliveries", id)).toMatchObject({
+      error: null,
+      sentAt: T + 100,
+      acceptedAt: T + 1000,
+    });
     expect(store.get("deliveries", callId)).toMatchObject({
       error: "token_invalid",
       reason: "BadDeviceToken",

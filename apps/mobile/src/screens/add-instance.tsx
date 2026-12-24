@@ -137,6 +137,7 @@ export function AddInstance() {
         onPress: () => void submit(address, true),
       }}
       links={[
+        ...(!router.canDismiss() ? [{ label: say("close"), onPress: leaveSheet }] : []),
         ...(problem?.app
           ? [
               {

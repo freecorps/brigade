@@ -79,7 +79,20 @@ export function Scan() {
   });
   return (
     <>
-      <Stack.Screen options={{ title: say("scan") }} />
+      <Stack.Screen
+        options={{
+          title: say("scan"),
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            >
+              <Text style={{ color: colors.primary, fontSize: 17 }}>{say("close")}</Text>
+            </Pressable>
+          ),
+        }}
+      />
       {permission?.granted ? (
         <View style={{ flex: 1, backgroundColor: "#000" }}>
           <CameraView

@@ -1,6 +1,6 @@
 import { m } from "@freecorps/brigade-i18n";
 import { router } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Linking } from "react-native";
 import { NativeForm } from "@/components/native-form";
 import { say, useInstanceList, verdictText } from "@/components/instances";
@@ -32,6 +32,12 @@ export function AddInstance() {
   const [problem, setProblem] = useState<{ text: string; app?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const checking = useRef(false);
+  useEffect(
+    () => () => {
+      checking.current = false;
+    },
+    [],
+  );
   const full = list.instances.length >= MAX_INSTANCES;
 
   const open = async (origin: string) => {
@@ -65,6 +71,7 @@ export function AddInstance() {
     setProblem(null);
     try {
       const checked = await checkInstance(input);
+      if (!checking.current) return;
       // The field changed while it was checked: what passed is not what it says now.
       if (fromField && addressChanged(input, typed.current, dev)) {
         const text = say("address_changed");
@@ -137,6 +144,16 @@ export function AddInstance() {
         onPress: () => void submit(address, true),
       }}
       links={[
+        ...(!router.canDismiss() && !busy
+          ? [
+              {
+                label: say("close"),
+                onPress: () => {
+                  if (!checking.current) leaveSheet();
+                },
+              },
+            ]
+          : []),
         ...(problem?.app
           ? [
               {
@@ -148,7 +165,9 @@ export function AddInstance() {
         {
           label: say("scan"),
           note: say("scan_hint"),
-          onPress: () => router.push("/scan"),
+          onPress: () => {
+            if (!checking.current) router.push("/scan");
+          },
         },
         ...(offerDefault
           ? [

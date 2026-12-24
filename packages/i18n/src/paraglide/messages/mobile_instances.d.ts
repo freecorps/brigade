@@ -18,9 +18,12 @@ export type Mobile_InstancesInputs = {
 * | "continue" | "Continue" |
 * | "checking" | "Checking…" |
 * | "scan" | "Scan a QR code" |
-* | "scan_hint" | "On the dashboard, open Use the app." |
-* | "welcome_intro" | "Sign in with the QR code on your team's Brigade dashboard: open Use the app there and scan it. Or sign in with your email and password." |
-* | "password_at" | "Sign in with a password at {host}" |
+* | "scan_hint" | "On another device, open Use the app on your dashboard." |
+* | "switch_server" | "Switch server" |
+* | "current_server" | "Current server" |
+* | "enter_address" | "Enter a server address" |
+* | "scan_again" | "Scan a new code" |
+* | "invite_hint" | "Already invited? Open the link in your email and accept the invitation on the dashboard." |
 * | "invalid" | "Enter the address of a Brigade dashboard, like brigade.example.com." |
 * | "insecure" | "Brigade only connects over HTTPS. Check that the address starts with https://." |
 * | "not_brigade" | "This address is not a Brigade instance." |
@@ -46,7 +49,7 @@ export type Mobile_InstancesInputs = {
 * | "ended_title" | "Not signed in" |
 * | "ended_denied" | "The sign-in was denied on the dashboard." |
 * | "ended_wrong_number" | "A different number was typed on the dashboard, so the sign-in ended. Show a new code to try again." |
-* | "ended_timeout" | "The code expired. Show a new one on the dashboard and scan it again." |
+* | "ended_timeout" | "The code expired. Open Use the app on the dashboard and show a new code." |
 * | "ended_delivered" | "This sign-in was already used. Show a new code to sign in." |
 * | "ended_signed_out" | "The dashboard that showed the code signed out, so the sign-in ended." |
 * | "ended_invalid_code" | "This code was already used or has expired. Show a new one on the dashboard." |

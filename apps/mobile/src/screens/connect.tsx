@@ -1,7 +1,7 @@
 import { FieldGroup, Text } from "@expo/ui";
 import { m } from "@freecorps/brigade-i18n";
 import Constants from "expo-constants";
-import { Stack } from "expo-router";
+import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Linking } from "react-native";
 import { FooterText } from "@/components/footer-text";
@@ -271,6 +271,16 @@ function ConnectView({
       </ListItem>
     </FieldGroup.Section>
   );
+  const retry = (
+    <FieldGroup.Section>
+      <ListItem onPress={() => router.replace("/scan")} supportingText={say("scan_hint")}>
+        <Text textStyle={{ color: colors.primary }}>{say("scan_again")}</Text>
+      </ListItem>
+      <ListItem onPress={() => router.dismissTo("/add-instance")}>
+        <Text textStyle={{ color: colors.primary }}>{say("enter_address")}</Text>
+      </ListItem>
+    </FieldGroup.Section>
+  );
   const close = (
     <FieldGroup.Section>
       <ListItem onPress={leaveSheet}>
@@ -322,6 +332,7 @@ function ConnectView({
             </ListItem>
           ) : null}
         </FieldGroup.Section>
+        {retry}
         {close}
       </>
     );
@@ -472,6 +483,7 @@ function ConnectView({
               <Text>{endText(state.reason, host)}</Text>
             </ListItem>
           </FieldGroup.Section>
+          {retry}
           {close}
         </>
       );

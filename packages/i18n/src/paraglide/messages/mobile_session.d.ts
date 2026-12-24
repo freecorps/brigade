@@ -8,7 +8,7 @@ export type Mobile_SessionInputs = {
 * | part | output |
 * | --- | --- |
 * | "sign_in_hint" | "New to Brigade? Create an account on the dashboard, then sign in here." |
-* | "no_server" | "This build doesn't say which Brigade to connect to." |
+* | "no_server" | "Enter your team's dashboard address or scan its QR code on another device." |
 * | "account" | "Account" |
 * | "no_workspace" | "Your account isn't in a workspace yet. Create one on the dashboard, then open Brigade again." |
 * | "sign_out_title" | "Sign out of Brigade?" |

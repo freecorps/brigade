@@ -2,7 +2,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Haptics from "expo-haptics";
 import { router, Stack } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, Text, View } from "react-native";
+import { Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { say } from "@/components/instances";
 import { m } from "@freecorps/brigade-i18n";
@@ -72,9 +72,27 @@ export function Scan() {
     </Pressable>
   );
 
+  const manual = button(say("enter_address"), () => {
+    if (done.current) return;
+    done.current = true;
+    router.dismissTo("/add-instance");
+  });
   return (
     <>
-      <Stack.Screen options={{ title: say("scan") }} />
+      <Stack.Screen
+        options={{
+          title: say("scan"),
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={10}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))}
+            >
+              <Text style={{ color: colors.primary, fontSize: 17 }}>{say("close")}</Text>
+            </Pressable>
+          ),
+        }}
+      />
       {permission?.granted ? (
         <View style={{ flex: 1, backgroundColor: "#000" }}>
           <CameraView
@@ -84,12 +102,8 @@ export function Scan() {
             onBarcodeScanned={scanned}
           />
           <View
-            pointerEvents="none"
             style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
+              gap: 12,
               paddingHorizontal: 24,
               paddingTop: 16,
               paddingBottom: insets.bottom + 24,
@@ -107,16 +121,17 @@ export function Scan() {
             >
               {refused ? say("scan_not_brigade") : say("scan_hint")}
             </Text>
+            {manual}
           </View>
         </View>
       ) : (
-        <View
-          style={{
-            flex: 1,
+        <ScrollView
+          style={{ backgroundColor: colors.background }}
+          contentContainerStyle={{
+            flexGrow: 1,
             justifyContent: "center",
             gap: 24,
             padding: 24,
-            backgroundColor: colors.background,
           }}
         >
           <Text style={{ color: colors.foreground, fontSize: 17, textAlign: "center" }}>
@@ -130,7 +145,8 @@ export function Scan() {
                   m.mobile_session({ part: "open_settings" }),
                   () => void Linking.openSettings(),
                 )}
-        </View>
+          {manual}
+        </ScrollView>
       )}
     </>
   );

@@ -37,6 +37,7 @@ export type NativeFormProps = {
   title?: string;
   /** What the form is for, above it. */
   intro?: string;
+  introAction?: { label: string; onPress: () => void };
   /** Important information to read before filling in the fields. */
   notice?: string;
   fields: NativeField[];
@@ -56,6 +57,7 @@ export type NativeFormProps = {
 export function NativeForm({
   brand,
   intro,
+  introAction,
   notice,
   fields,
   problem,
@@ -80,6 +82,7 @@ export function NativeForm({
             <ListItem>
               <Text>{intro}</Text>
             </ListItem>
+            {introAction ? <Button {...introAction} /> : null}
           </FieldGroup.Section>
         ) : null}
         {notice ? (

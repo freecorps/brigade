@@ -29,6 +29,7 @@ const secondary = foregroundStyle({ type: "hierarchical", style: "secondary" });
 export function NativeForm({
   brand,
   intro,
+  introAction,
   notice,
   fields,
   problem,
@@ -63,6 +64,11 @@ export function NativeForm({
                 <FieldGroup.SectionHeader>
                   <Text>{group.title}</Text>
                 </FieldGroup.SectionHeader>
+              ) : null}
+              {number === 0 && introAction ? (
+                <Button onPress={introAction.onPress}>
+                  <Text>{introAction.label}</Text>
+                </Button>
               ) : null}
               {number === 0 && notice ? (
                 <Text

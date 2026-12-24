@@ -14,7 +14,7 @@ import { NewWorkspaceForm } from "@/components/new-workspace";
 import { say as sayInstances, useInstanceList, useRelays } from "@/components/instances";
 import { openInstance, useSessionView } from "@/components/session";
 import { useActiveInstance } from "@/hooks/use-instance";
-import { hostOf, instanceLabel } from "@/lib/instance-address";
+import { hostOf } from "@/lib/instance-address";
 import { DEFAULT_INSTANCE } from "@/lib/instances";
 import { instancePaging } from "@/lib/switcher";
 import { useSignUpMode } from "@/lib/sign-up-mode";
@@ -38,94 +38,96 @@ export function SignIn() {
   );
 }
 
-/** Everything before a member is ready, by the session's view. */
 function SignInView({ view }: { view: ReturnType<typeof useSessionView> }) {
-  const instanceLinks = useOtherInstances();
-  if (view.kind === "no-workspace") {
+  const list = useInstanceList();
+  const instance = useActiveInstance();
+  const [switching, setSwitching] = useState(false);
+  const scan = {
+    label: sayInstances("scan"),
+    note: sayInstances("scan_hint"),
+    onPress: () => {
+      setSwitching(false);
+      router.push("/scan");
+    },
+  };
+  const address = {
+    label: sayInstances("enter_address"),
+    onPress: () => {
+      setSwitching(false);
+      router.push("/add-instance");
+    },
+  };
+  const switchServer = { label: sayInstances("switch_server"), onPress: () => setSwitching(true) };
+  const host = instance ? hostOf(instance.instance.origin) : "";
+  if (switching) {
     return (
-      <NewWorkspaceForm
-        brand={m.account_flow({ part: "new_title", name: "" })}
-        intro={m.account_flow({ part: "no_workspace", name: "" })}
-        links={[{ label: m.sign_out(), destructive: true, onPress: () => void view.signOut() }]}
+      <NativeForm
+        brand={switchServer.label}
+        fields={[]}
+        links={[
+          ...list.instances.map((one) => ({
+            label: hostOf(one.origin),
+            note: one.id === list.active ? sayInstances("current_server") : undefined,
+            onPress: async () => {
+              if (one.id !== list.active) await openInstance(one.id);
+              setSwitching(false);
+            },
+          })),
+          address,
+          scan,
+          { label: m.mobile_session({ part: "cancel" }), onPress: () => setSwitching(false) },
+        ]}
       />
     );
   }
-  if (view.kind === "signed-out") return <SignInStart />;
+  if (view.kind === "no-workspace") {
+    return (
+      <NewWorkspaceForm
+        key={list.active}
+        brand={m.account_flow({ part: "new_title", name: "" })}
+        intro={[
+          host,
+          m.account_flow({ part: "no_workspace", name: "" }),
+          sayInstances("invite_hint"),
+        ].join("\n\n")}
+        links={[
+          switchServer,
+          { label: m.sign_out(), destructive: true, onPress: () => void view.signOut() },
+        ]}
+      />
+    );
+  }
+  if (view.kind === "signed-out") {
+    // Each server gets fresh native input state as well as a new submission handler.
+    return <SignInForm key={instance?.instance.origin} switchServer={switchServer} />;
+  }
+  const offline = view.kind === "unavailable";
   return (
     <NativeForm
       brand={m.auth_sign_in_title()}
       intro={
         view.kind === "no-server"
           ? m.mobile_session({ part: "no_server" })
-          : view.kind === "unavailable"
-            ? m.auth_error_network()
+          : offline
+            ? [host, m.auth_error_network()].join("\n")
             : m.session_loading()
       }
       fields={[]}
-      links={[
-        ...(view.kind === "unavailable"
-          ? [{ label: m.stack_check_again(), onPress: view.retry }]
-          : []),
-        // A build with no Brigade of its own can still be pointed at one.
-        ...(view.kind === "no-server" || view.kind === "unavailable" ? instanceLinks : []),
-      ]}
+      links={
+        offline
+          ? [{ label: m.stack_check_again(), onPress: view.retry }, switchServer, scan]
+          : view.kind === "no-server"
+            ? [address, scan]
+            : []
+      }
     />
   );
 }
 
-/**
- * The links under a sign-in to the other instances on this phone ("Open acme.example", each keeps paging in the
- * background) and to add another (RFC 0015 section 5).
- */
-function useOtherInstances(): { label: string; note?: string; onPress: () => void }[] {
-  const list = useInstanceList();
-  const others = list.instances.filter((one) => one.id !== list.active);
-  return [
-    ...others.map((one, index) => ({
-      label: sayInstances("open_instance", instanceLabel(one.origin)),
-      ...(index === 0 ? { note: sayInstances("other_instances") } : {}),
-      onPress: () => void openInstance(one.id),
-    })),
-    {
-      label: sayInstances("another"),
-      onPress: () => router.push("/add-instance"),
-    },
-  ];
-}
-
-/**
- * Signed out: on a phone that has only the build's own instance, a first screen that leads with the dashboard's QR code
- * (the fastest sign-in, and the one that picks the right instance by itself), then a password at the build's own
- * instance or another instance's address. Once the member picked the password, or added another instance, the form.
- */
-function SignInStart() {
-  const list = useInstanceList();
-  const instance = useActiveInstance();
-  const [password, setPassword] = useState(false);
-  const onlyDefault = list.instances.length === 1 && list.active === DEFAULT_INSTANCE;
-  if (password || !onlyDefault || !instance) return <SignInForm />;
-  return (
-    <NativeForm
-      brand={m.auth_sign_in_title()}
-      intro={sayInstances("welcome_intro")}
-      fields={[]}
-      submit={{ label: sayInstances("scan"), busy: false, onPress: () => router.push("/scan") }}
-      links={[
-        {
-          label: sayInstances("password_at", hostOf(instance.instance.origin)),
-          onPress: () => setPassword(true),
-        },
-        { label: sayInstances("another"), onPress: () => router.push("/add-instance") },
-      ]}
-    />
-  );
-}
-
-function SignInForm() {
+function SignInForm({ switchServer }: { switchServer: { label: string; onPress: () => void } }) {
   const instance = useActiveInstance();
   const forgotPassword = instance?.server.forgotPassword;
   const signUpMode = useSignUpMode();
-  const instanceLinks = useOtherInstances();
   const list = useInstanceList();
   const relays = useRelays(list);
   const host = instance ? hostOf(instance.instance.origin) : "";
@@ -186,6 +188,7 @@ function SignInForm() {
     <NativeForm
       brand={m.auth_sign_in_title()}
       intro={where}
+      introAction={busy ? undefined : switchServer}
       notice={noRelay ? sayInstances("no_relay") : undefined}
       linksFooter={signUpMode === "closed" ? m.auth_error_sign_up_closed() : undefined}
       fields={[
@@ -238,7 +241,6 @@ function SignInForm() {
               },
             ]
           : []),
-        ...instanceLinks,
       ]}
     />
   );

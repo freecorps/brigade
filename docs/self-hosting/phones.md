@@ -112,7 +112,8 @@ Each member opens the dashboard's **"Use the app"** page (`/use-the-app`, linked
 which app to install (the store app on Freecorps' relay, your company's build on your own relay) and shows the QR
 codes. Then, on the phone:
 
-1. **Install** the Brigade app from the App Store or Google Play.
+1. **Install** the build that matches your relay. Check [release availability](compatibility.md) before directing
+   people to a store. For private distribution follow [Run your own app and relay](own-app.md).
 2. **Add your instance:** "Another instance" on the sign-in screen (or "Add an instance" in the Account tab, for a
    phone already signed in somewhere), then type the dashboard's address (`brigade.example.com`) or tap **"Scan a QR
    code"**. The app reads the instance's `/api/config` and refuses an address that is not HTTPS or not a Brigade

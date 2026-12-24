@@ -110,11 +110,11 @@ Validate the risky assumptions before writing product code. Each spike produces 
     just reset) as well as per IP (30 a minute); a rate limit on `PATCH`/`DELETE /workspaces/:id/members/:userId` (20
     a minute per member and workspace); rate-limit counters pruned hourly; the widget and the on-call screen name the
     workspace and say "On call in" another one.
-  - Left: mobile OAuth/OIDC with PKCE via the system browser and QR pairing (mobile email and password sign-in is
-    done, see the Mobile item), and the production and staging secrets (owner approval); applying migrations 0003,
-    0004, 0005, 0011 and 0012 to the deployed databases; a `baseURL` per environment (`BETTER_AUTH_URL`, the dashboard's
+  - Done: password and QR sign-in (RFC 0015) and recovery of new workspace reservations (RFC 0004).
+  - Left: mobile OAuth/OIDC with PKCE via the system browser, deployment secrets and migration verification
+    per environment, a `baseURL` per environment (`BETTER_AUTH_URL`, the dashboard's
     `/api/auth` origin) once deployed hostnames exist, so email links point at the dashboard rather than the API
-    Worker; repairing a workspace whose shard was never provisioned because the Worker died between the D1 write and
+    Worker; repairing historical workspaces without a reservation where the Worker died between the D1 write and
     the RPC, or whose undo failed, and a shard that committed `workspace.create` before its RPC failed and was undone
     (it would announce a workspace D1 no longer has: tombstone it with a compensating event); an admin route to
     revoke another user's sessions (the session hook already closes their sockets once it exists).
@@ -230,8 +230,8 @@ Validate the risky assumptions before writing product code. Each spike produces 
     again (RFC 0006 "Device registration"). Every registration, one that changed nothing included, moves "last heard
     from".
   - Left: the Acknowledge action from a cold background launch, and on Android at all; Android pages tried on a real
-    phone (dev's and production's relays share the Firebase project and its `FCM_SERVICE_ACCOUNT`); OAuth/OIDC with PKCE and QR pairing; switching workspaces in the app (it opens the
-    session's active one); creating an account or workspace from the app; a tablet layout beyond a readable width.
+    phone (dev's and production's relays share the Firebase project and its `FCM_SERVICE_ACCOUNT`), OAuth/OIDC
+    with PKCE and a tablet layout beyond a readable width.
 - [ ] Event outbox + queue + push notifier
   - Done: the shard alarm drains the outbox to `brigade-events` (`-dev`, `-staging`) in commit order, in bounded
     batches, deleting rows only after the send, with exponential backoff; a consumer in the API Worker routes events
@@ -591,18 +591,17 @@ Validate the risky assumptions before writing product code. Each spike produces 
   - [x] Custom domains for status pages, set up by hand for now (apps/api README "Custom domains")
   - [x] Relay registration: `vp run setup:relay` for Freecorps' relay or the company's own (closed registration by
         the relay's admin token), or none (RFC 0015 section 8, apps/api README "Push relay"); Freecorps' relay's
-        public address is `relay.brigade.freecorps.com.br`, its domain still to attach (Q31). The dashboard says which relay pages go through and its state
+        public address is `relay.brigade.freecorps.com.br`, attached with final terms pending (Q31). The dashboard says which relay pages go through and its state
         ("Phones and pages" in the workspace settings) and which app to install ("Use the app" on the account page)
   - [x] Docs for self-hosters on paging phones: [Freecorps' relay and the store app](self-hosting/phones.md) and
         [their own app and relay](self-hosting/own-app.md) (RFC 0015 step 5)
   - Left (decided, Q23; RFC 0002 "Environments"): the setup wizard running those steps, the custom domains' and
     `setup:first-user`.
 - [ ] Hosted push relay with terms of service
-- [ ] One store app for every instance (RFC 0015): instance registration, handles and signed sends on the relay;
-      the sealed envelope v2 and a device key per instance; several instances on one phone; the instance picked by
-      address or QR, and sign-in by QR approved on the dashboard; `vp run setup:relay` for Freecorps' relay (terms,
-      contact confirmed by email) or the company's own; which relay is in use shown on the dashboard and in the app;
-      our instance and the apps in the field moved off raw tokens. Before the store release.
+- [x] Multi-instance app (RFC 0015) with relay registration, handles, signed sends, envelope v2, a device key per
+      instance, address and QR pairing, dashboard approval and relay identification.
+- [ ] Verify migration of installed builds from raw tokens and record release evidence in the
+      [compatibility checklist](self-hosting/compatibility.md).
 - [ ] App Store / Play Store release (after CLA is in place)
   - [x] iOS production builds from the Mobile workflow go to TestFlight (`eas submit`, App Store Connect app
         6829554691) when the `ASC_API_KEY_P8`, `ASC_API_KEY_ID` and `ASC_API_ISSUER_ID` secrets exist

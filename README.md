@@ -40,6 +40,7 @@ See [RFC 0002 — Architecture](docs/rfcs/0002-architecture.md).
 
 Self-hosting:
 
+- [Installation, app compatibility and release checklist](docs/self-hosting/compatibility.md)
 - [Page your team with the Brigade app](docs/self-hosting/phones.md) (Freecorps' relay, the default)
 - [Run your own app and relay](docs/self-hosting/own-app.md)
 

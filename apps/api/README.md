@@ -130,15 +130,11 @@ vp run --filter @freecorps/brigade-web db:migrate      # the local database `vp 
 wrangler d1 migrations apply DB --remote --env dev     # brigade-db-dev (in apps/api)
 ```
 
-| Environment | Database             | Status                                              |
-| ----------- | -------------------- | --------------------------------------------------- |
-| local       | Miniflare's local D1 | `db:migrate` above                                  |
-| `dev`       | `brigade-db-dev`     | created on the Freecorps account, 0001-0002 applied |
-| `staging`   | `brigade-db-staging` | created on the Freecorps account, 0001-0002 applied |
-| production  | `brigade-db`         | created on the Freecorps account, 0001-0002 applied |
-
-`0003_user_locale.sql` (the user's language, for emails) is not applied to the deployed databases yet: apply it
-before the API that reads it is deployed there (owner's call).
+Use `db:migrate` locally. Check each remote target before deployment with
+`wrangler d1 migrations list DB --remote`, adding `--env dev` or `--env staging` for those environments.
+Apply through 0018 for this revision. The configured databases are `brigade-db-dev`, `brigade-db-staging`
+and `brigade-db` (production). Record the actual deployment and device checks in the
+[release checklist](../../docs/self-hosting/compatibility.md).
 
 `BETTER_AUTH_SECRET` is required in every environment (`secrets.required`): `wrangler secret put
 BETTER_AUTH_SECRET --env dev` for a deployed Worker, and for local runs a gitignored `apps/api/.dev.vars`:
@@ -505,7 +501,9 @@ over HTTPS and prints the next action. Each run probes the instance again. Exit 
 node scripts/setup-check.mjs --url https://brigade.example.com
 ```
 
-1. Apply migrations through 0018 before deploying the API. Set the HTTPS dashboard origin before enabling
+1. Apply migrations through 0018 before deploying the API. For current clients set
+   `NEW_WORKSPACE_ENGINE=ember` before first-owner setup and [migrate existing workspaces](#migrating-to-ember).
+   Set the HTTPS dashboard origin before enabling
    Ember Auth. Use **First owner** below on an empty instance. For resumable setup, supply a unique strong
    password saved in a password manager through the local `BOOTSTRAP_PASSWORD` environment variable.
    The script suppresses that password in its output. Clear it from the environment afterwards.

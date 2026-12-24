@@ -349,6 +349,7 @@ export declare const phones_pages: ServerMessages["phones_pages"];
 export declare const postmortem_template_text: ServerMessages["postmortem_template_text"];
 export declare const postmortem_text: ServerMessages["postmortem_text"];
 export declare const preview_fallback: ServerMessages["preview_fallback"];
+export declare const preview_interim: ServerMessages["preview_interim"];
 export declare const preview_invalid: ServerMessages["preview_invalid"];
 export declare const preview_none: ServerMessages["preview_none"];
 export declare const preview_note: ServerMessages["preview_note"];

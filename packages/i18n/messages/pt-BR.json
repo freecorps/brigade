@@ -1510,6 +1510,7 @@
   "preview_severity": "Gravidade",
   "preview_note": "Considera um alerta automático, os registros atuais e nenhum reconhecimento ou falha antecipada de entrega.",
   "preview_once": "Abaixo do limite, só o primeiro nível disponível recebe o chamado.",
+  "preview_interim": "Se o comandante do incidente tiver telefone disponível, só ele recebe o chamado. Caso contrário, recebem as pessoas abaixo.",
   "preview_fallback": "Alternativa para todos que podem responder pelo celular",
   "preview_skipped": "Ignorado",
   "preview_none": "Nenhum telefone disponível",

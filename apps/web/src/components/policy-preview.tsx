@@ -99,7 +99,9 @@ function Preview({ policy, ...snapshot }: PreviewProps) {
                 <div className="flex flex-wrap justify-between gap-x-3">
                   <strong className="font-medium">
                     {step.level === null
-                      ? m.preview_fallback()
+                      ? step.commanderFirst
+                        ? m.preview_interim()
+                        : m.preview_fallback()
                       : [
                           policy.repeat ? m.preview_round({ round: String(step.round + 1) }) : null,
                           escalationText("level", { level: String(step.level) }),

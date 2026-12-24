@@ -192,6 +192,7 @@ export function previewEscalation(
     at: number;
     round: number;
     level: number | null;
+    commanderFirst?: boolean;
     userIds: string[];
     sources: Map<string, PreviewSource>;
     missed: EscalationMiss[];
@@ -214,7 +215,15 @@ export function previewEscalation(
       const userIds = snapshot.members
         .filter((member) => member.role !== "viewer" && directory.devices.has(member.id))
         .map((member) => member.id);
-      steps.push({ at, round, level: null, userIds, sources: new Map(), missed: [] });
+      steps.push({
+        at,
+        round,
+        level: null,
+        commanderFirst: !reachedLast,
+        userIds,
+        sources: new Map(),
+        missed: [],
+      });
       break;
     }
   }

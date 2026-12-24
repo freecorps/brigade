@@ -2074,7 +2074,10 @@ describe("read-only policy preview", () => {
       if (scenario === "override") expect(steps[0].missed[0].reason).toBe("no_devices");
       if (scenario === "gap") expect(steps[0].missed[0].reason).toBe("nobody_on_call");
       if (scenario === "once") expect(steps).toHaveLength(1);
-      else expect(steps.at(-1)?.userIds).toContain("usr_ana");
+      else {
+        expect(steps.at(-1)?.userIds).toContain("usr_ana");
+        expect(steps.at(-1)?.commanderFirst).toBe(scenario === "unreachable tail");
+      }
     });
   }
 });

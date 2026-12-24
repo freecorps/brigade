@@ -1,7 +1,7 @@
 import { m } from "@freecorps/brigade-i18n";
-import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router";
 import { LoaderCircleIcon } from "lucide-react";
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthPage } from "@/components/auth-page";
 import { usePreferences } from "@/components/preferences";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,8 @@ import {
   useSignUpMode,
 } from "@/lib/auth";
 import { isInvitationId } from "@/lib/invitations";
+import { readIncident, incidentChoices, type IncidentReturn } from "@/lib/incident-return";
+import { loadWorkspaces, pickWorkspace, type Membership } from "@/lib/workspaces";
 import { usePageTitle } from "@/lib/page-title";
 
 /** `?invitation=inv_…`: signing in to answer that invitation, which the page goes back to. */
@@ -29,6 +31,8 @@ function SignIn() {
   usePageTitle(m.page_title_sign_in());
   const navigate = useNavigate();
   const { invitation } = Route.useSearch();
+  const stored = useLocation({ select: (location) => location.state.incident });
+  const incident = invitation ? undefined : readIncident(stored);
   const session = authClient.useSession();
   const signUpMode = useSignUpMode();
   const [values, setValues] = useState<Record<SignInField, string>>({ email: "", password: "" });
@@ -37,8 +41,9 @@ function SignIn() {
   const [busy, setBusy] = useState(false);
   const refs = { email: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null) };
 
-  // Already signed in (another tab, a back button): the dashboard.
+  // Also handles a session restored in another tab.
   if (session.data && !busy) {
+    if (incident) return <ResumeIncident key={session.data.user.id} target={incident} />;
     return invitation ? (
       <Navigate to="/invitations/$id" params={{ id: invitation }} replace />
     ) : (
@@ -68,6 +73,11 @@ function SignIn() {
       });
       if (error) {
         setFailure(authErrorMessage(error, "sign-in"));
+        setBusy(false);
+        return;
+      }
+      if (incident) {
+        await session.refetch();
         setBusy(false);
         return;
       }
@@ -142,6 +152,67 @@ function SignIn() {
           )}
         </Button>
       </form>
+    </AuthPage>
+  );
+}
+
+function ResumeIncident({ target }: { target: IncidentReturn }) {
+  const navigate = useNavigate();
+  const [list, setList] = useState<Membership[] | null>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    // Even a renewed session for the same user needs a fresh membership check.
+    void loadWorkspaces().then((result) => {
+      if (current) setList(result ?? null);
+    });
+    return () => {
+      current = false;
+    };
+  }, [attempt]);
+
+  const { number, why, workspaceId } = target;
+  const open = (id: string) => {
+    pickWorkspace(id);
+    void navigate({
+      to: "/incidents/$number",
+      params: { number: String(number) },
+      search: why ? { why } : {},
+      replace: true,
+    });
+  };
+  const choices = list && incidentChoices(target, list);
+  const only = choices?.length === 1 ? choices[0]?.id : undefined;
+  useEffect(() => {
+    if (only) open(only);
+  }, [only, number, why, workspaceId]);
+  if (list === null)
+    return (
+      <AuthPage title={m.auth_error_network()}>
+        <Button
+          onClick={() => {
+            setList(undefined);
+            setAttempt((value) => value + 1);
+          }}
+        >
+          {m.stack_check_again()}
+        </Button>
+      </AuthPage>
+    );
+  if (!choices || only) return <AuthPage title={m.session_loading()} />;
+  if (!choices.length) return <Navigate to="/" replace />;
+  return (
+    <AuthPage title={m.auth_incident_workspace({ number })} focusTitle>
+      {choices.map((one) => (
+        <Button
+          key={one.id}
+          variant="outline"
+          className="h-auto min-h-11 whitespace-normal [overflow-wrap:anywhere]"
+          onClick={() => open(one.id)}
+        >
+          {one.name}
+        </Button>
+      ))}
     </AuthPage>
   );
 }

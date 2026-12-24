@@ -65,7 +65,9 @@ const email = (values.email ?? `owner@${origin.hostname}`).trim().toLowerCase();
 const name = (values.name ?? "Owner").trim();
 const workspace = (values.workspace ?? "Brigade").trim();
 // 24 random bytes: 32 characters of base64url, within Better Auth's 8 to 128.
-const password = randomBytes(24).toString("base64url");
+// A pre-saved password lets an operator sign in even if the setup response is lost.
+const supplied = process.env.BOOTSTRAP_PASSWORD;
+const password = supplied ?? randomBytes(24).toString("base64url");
 
 let response;
 try {
@@ -86,6 +88,8 @@ const reasons = {
   404: "The instance has no BOOTSTRAP_TOKEN secret set (or the URL is not the dashboard's).",
   409: "This instance already has a user: sign in instead, or ask an owner for an invitation.",
   setup_in_progress: "Another run is creating the first owner; wait a few minutes and try again.",
+  provision_pending:
+    "The owner exists. Wait for workspace recovery, then sign in with the saved password or use password recovery.",
   503: "The API Worker's BOOTSTRAP_TOKEN is too short: set one of at least 32 characters.",
 };
 if (response.status >= 300 && response.status < 400) {
@@ -114,10 +118,10 @@ const created = await response.json();
 console.log(`First owner created on ${origin.origin}
 
   Email:     ${created.email}
-  Password:  ${password}
+  Password:  ${supplied === undefined ? password : "Saved before setup"}
   Workspace: ${workspace}
 
-This password is shown only now. Save it in a password manager, then remove the BOOTSTRAP_TOKEN secret
+${supplied === undefined ? "Save this one-time password in a password manager. " : ""}Remove the BOOTSTRAP_TOKEN secret
 (wrangler secret delete BOOTSTRAP_TOKEN). Invite your team from the dashboard.`);
 if (values.email === undefined) {
   console.log(`

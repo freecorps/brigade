@@ -498,6 +498,35 @@ types stay the same with or without one.
 
 ## Self-host setup
 
+After deployment, run the read-only check from the repository root. It checks the dashboard and Auth
+over HTTPS and prints the next action. Each run probes the instance again. Exit 1 means more work.
+
+```bash
+node scripts/setup-check.mjs --url https://brigade.example.com
+```
+
+1. Apply migrations through 0018 before deploying the API. Set the HTTPS dashboard origin before enabling
+   Ember Auth. Use **First owner** below on an empty instance. For resumable setup, supply a unique strong
+   password saved in a password manager through the local `BOOTSTRAP_PASSWORD` environment variable.
+   The script suppresses that password in its output. Clear it from the environment afterwards.
+2. After an interruption try signing in first. A repeated first-owner request refuses an existing user.
+   For `provision_pending`, restore the configured shard binding and wait for the next recovery sweep.
+   A signed-in creator can retry `POST /api/workspaces` with the original `Idempotency-Key` (RFC 0004).
+   Confirm the intended workspace opens before adding `--owner` to the check.
+3. Verify a test invitation in a mailbox you control and add `--email verified`. With email disabled,
+   choose `--email off` and closed sign-up. Use `--mobile off` for a dashboard-only installation.
+4. For a shared app use `vp run setup:relay` once. Reuse the registered instance key on a rerun.
+   Allow a minute for the public config cache. Pass `--mobile relay --relay https://relay.example.com`
+   with the app build's actual relay origin. Use `--mobile direct` only for an own build targeting its
+   default instance with direct provider credentials. Add the installed version, for example `--app 0.2.0`.
+5. Pair a test device, confirm registration for this workspace and add `--registered`. In a disposable
+   workspace target only that responder in a test policy. Have a second test user declare a synthetic
+   incident with that policy. Check the device's delivered stage, acknowledge and resolve. Add `--received`
+   only for an observed receipt. A provider acceptance or a phone without receipt support leaves it unknown.
+
+Flags record the operator's observations for this run. The check never creates users, registers a relay
+or sends a page. Repeat it with the flags for the steps already verified on this instance.
+
 A new self-hosted instance is one Cloudflare account and the top-level (production) config of each `wrangler.jsonc`.
 Before its first deploy, from `apps/api`, create the resources the API binds and put their ids at the top level of
 `wrangler.jsonc` (the setup wizard will run these steps; until then they are by hand):

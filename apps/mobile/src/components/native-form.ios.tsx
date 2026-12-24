@@ -82,7 +82,9 @@ export function NativeForm({
               ) : null}
               {group.fields.map(({ field, index }) => (
                 <Fragment key={field.key}>
+                  {/* Expo flattens fragments into section rows, so the input itself needs a stable key. */}
                   <FormField
+                    key={field.key}
                     field={field}
                     last={index === fields.length - 1}
                     inputRef={(input) => {
@@ -96,7 +98,7 @@ export function NativeForm({
                     }
                   />
                   {field.visibility ? (
-                    <Button onPress={field.visibility.onPress}>
+                    <Button key={`${field.key}-visibility`} onPress={field.visibility.onPress}>
                       <Text>{field.visibility.label}</Text>
                     </Button>
                   ) : null}

@@ -137,7 +137,7 @@ describe("server failures", () => {
     [
       { status: 401, code: "INVALID_EMAIL_OR_PASSWORD" },
       "sign-in",
-      "That email and password do not match an account.",
+      "Check your email and password or reset your password.",
     ],
     [
       { status: 422, code: "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL" },
@@ -145,6 +145,12 @@ describe("server failures", () => {
       "An account with this email already exists. Sign in instead.",
     ],
     [{ status: 429 }, "sign-in", "Too many attempts. Wait a minute and try again."],
+    [{ status: 429, retryAfter: "24" }, "sign-in", "Try signing in again in 24 s."],
+    [
+      { status: 503, retryAfter: "invalid" },
+      "sign-in",
+      "Sign-in is temporarily unavailable. Try again in a few minutes.",
+    ],
     [null, "sign-up", "Could not reach Brigade. Check your connection and try again."],
     [{ status: 500 }, "sign-in", "Something went wrong. Try again."],
     [

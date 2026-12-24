@@ -59,15 +59,19 @@ export function SiteHeader() {
   const session = authClient.useSession();
   return (
     <header className="border-b bg-background">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-6">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-5 sm:px-6 [@media(max-height:640px)]:h-13 max-sm:[&_button]:min-h-11">
         <Link
           to="/"
-          className="-mx-2 flex h-11 shrink-0 items-center gap-2 rounded-md px-2 text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring"
+          className="-mx-2 flex h-11 min-w-0 items-center gap-2 rounded-md px-2 text-lg font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring"
         >
           <BrigadeMark />
           {/* On phones the workspace name takes the room; the mark still says which app this is. Signed in without a
               workspace (the create-workspace form), there is no name, so the app's stays. */}
-          {session.data ? <AppNameBesideWorkspace /> : <span>{m.app_name()}</span>}
+          {session.data ? (
+            <AppNameBesideWorkspace />
+          ) : (
+            <span className="truncate">{m.app_name()}</span>
+          )}
         </Link>
         {session.data ? <WorkspaceSwitcher /> : null}
         {/* Production is what Brigade is: only the other environments say which they are. */}

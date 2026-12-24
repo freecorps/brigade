@@ -103,6 +103,7 @@ export function NativeForm({
               last={index === fields.length - 1}
               inputRef={(input) => {
                 refs.current[index] = input;
+                field.inputRef?.(input);
               }}
               onNext={() =>
                 index === fields.length - 1
@@ -110,6 +111,11 @@ export function NativeForm({
                   : void refs.current[index + 1]?.focus()
               }
             />
+            {field.visibility ? (
+              <TextButton onClick={field.visibility.onPress}>
+                <Text>{field.visibility.label}</Text>
+              </TextButton>
+            ) : null}
           </Column>
         ))}
         {problem ? (
@@ -210,7 +216,7 @@ function FormField({
       singleLine
       maxLength={field.maxLength}
       isError={field.error !== undefined}
-      visualTransformation={field.secure ? "password" : "none"}
+      visualTransformation={field.secure && !field.visibility?.visible ? "password" : "none"}
       keyboardOptions={{
         keyboardType: keyboard,
         capitalization: field.autoCapitalize ?? "sentences",

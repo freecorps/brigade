@@ -142,6 +142,9 @@ function SignInForm({ switchServer }: { switchServer: { label: string; onPress: 
   const [errors, setErrors] = useState<FieldErrors<SignInField>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const emailInput = useRef<{ focus: () => void } | null>(null);
+  const passwordInput = useRef<{ focus: () => void } | null>(null);
 
   const change = (field: SignInField) => (text: string) => {
     setValues((current) => ({ ...current, [field]: text }));
@@ -158,25 +161,36 @@ function SignInForm({ switchServer }: { switchServer: { label: string; onPress: 
     if (Object.keys(found).length > 0) {
       // To the first field to fix: TalkBack reads its label and error; VoiceOver hears the error once.
       const first = found.email ?? found.password;
-      if (process.env.EXPO_OS === "ios" && first) AccessibilityInfo.announceForAccessibility(first);
+      requestAnimationFrame(() => {
+        (found.email ? emailInput : passwordInput).current?.focus();
+        if (process.env.EXPO_OS === "ios" && first)
+          AccessibilityInfo.announceForAccessibility(first);
+      });
       return;
     }
     sending.current = true;
     setBusy(true);
     setFailure(null);
     let error: Parameters<typeof authErrorMessage>[0] = null;
+    let retryAfter: string | null = null;
     try {
       if (!instance) throw new Error("No server");
       ({ error } = await instance.authClient.signIn.email({
         email: values.email.trim(),
         password: values.password,
+        fetchOptions: {
+          onError: ({ response }) => {
+            retryAfter =
+              response.headers.get("Retry-After") ?? response.headers.get("X-Retry-After");
+          },
+        },
       }));
     } catch {
       error = { status: 0 };
     }
     // On success the session takes over and the app moves to the incidents; this screen goes away.
     if (!error) return;
-    const message = authErrorMessage(error, "sign-in");
+    const message = authErrorMessage({ ...error, retryAfter }, "sign-in");
     setFailure(message);
     sending.current = false;
     setBusy(false);
@@ -194,6 +208,9 @@ function SignInForm({ switchServer }: { switchServer: { label: string; onPress: 
       fields={[
         {
           key: "email",
+          inputRef: (input) => {
+            emailInput.current = input;
+          },
           label: m.auth_email_label(),
           error: errors.email,
           autoComplete: "email",
@@ -203,6 +220,19 @@ function SignInForm({ switchServer }: { switchServer: { label: string; onPress: 
         },
         {
           key: "password",
+          inputRef: (input) => {
+            passwordInput.current = input;
+          },
+          visibility: {
+            visible,
+            label: m.mobile_session({ part: visible ? "hide_password" : "show_password" }),
+            onPress: () => {
+              setVisible((current) => !current);
+              // SwiftUI swaps SecureField and TextField while retaining the native text state.
+              if (process.env.EXPO_OS === "ios")
+                requestAnimationFrame(() => passwordInput.current?.focus());
+            },
+          },
           label: m.auth_password_label(),
           error: errors.password,
           secure: true,

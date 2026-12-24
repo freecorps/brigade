@@ -9,7 +9,7 @@ import {
   multilineTextAlignment,
   padding,
 } from "@expo/ui/swift-ui/modifiers";
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { BrandMark } from "@/components/brand-mark";
 import { NativeHost } from "@/components/native-host";
 import { SubmitButton } from "@/components/submit-button";
@@ -81,19 +81,28 @@ export function NativeForm({
                 </Text>
               ) : null}
               {group.fields.map(({ field, index }) => (
-                <FormField
-                  key={field.key}
-                  field={field}
-                  last={index === fields.length - 1}
-                  inputRef={(input) => {
-                    refs.current[index] = input;
-                  }}
-                  onNext={() =>
-                    index === fields.length - 1
-                      ? submit?.onPress()
-                      : refs.current[index + 1]?.focus()
-                  }
-                />
+                <Fragment key={field.key}>
+                  {/* Expo flattens fragments into section rows, so the input itself needs a stable key. */}
+                  <FormField
+                    key={field.key}
+                    field={field}
+                    last={index === fields.length - 1}
+                    inputRef={(input) => {
+                      refs.current[index] = input;
+                      field.inputRef?.(input);
+                    }}
+                    onNext={() =>
+                      index === fields.length - 1
+                        ? submit?.onPress()
+                        : refs.current[index + 1]?.focus()
+                    }
+                  />
+                  {field.visibility ? (
+                    <Button key={`${field.key}-visibility`} onPress={field.visibility.onPress}>
+                      <Text>{field.visibility.label}</Text>
+                    </Button>
+                  ) : null}
+                </Fragment>
               ))}
               {notes(
                 group.fields.map(({ field }) => field),
@@ -243,7 +252,7 @@ function FormField({
       onChangeText={field.onChange}
       // The label is the placeholder (the rows share a section); a placeholder that is an example goes under them.
       placeholder={field.label}
-      secureTextEntry={field.secure}
+      secureTextEntry={field.secure && !field.visibility?.visible}
       autoComplete={field.autoComplete}
       keyboardType={field.keyboardType}
       autoCapitalize={field.autoCapitalize}

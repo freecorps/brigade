@@ -24,7 +24,7 @@ export function AuthPage({
     if (focusTitle) titleRef.current?.focus();
   }, [focusTitle]);
   return (
-    <div className="mx-auto flex w-full max-w-sm flex-col gap-6 px-4 py-8 sm:py-16">
+    <div className="mx-auto flex w-full max-w-sm flex-col gap-4 px-5 py-8 sm:gap-6 sm:py-16 [@media(max-height:640px)]:py-4">
       <div className="flex flex-col gap-1.5">
         <h1
           ref={titleRef}

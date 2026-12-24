@@ -963,6 +963,26 @@ async function withResponder(handle?: string) {
   return { workspaceId, shard, stub, deviceId, incident, page };
 }
 
+describe("workspace drain health", () => {
+  test.each(["brigade", "ember"])(
+    "only a workspace administrator can inspect %s delivery",
+    async (engine) => {
+      const { cookie, workspaceId, userId } = await owner();
+      if (engine === "ember") {
+        await provision(workspaceId, userId);
+        await setWorkspaceEngine(env.DB, workspaceId, "ember", Date.now());
+      }
+      const path = "/health/workspace?workspaceId=" + workspaceId;
+      expect((await api(path)).status).toBe(401);
+      const other = await owner();
+      expect((await api(path, { headers: { Cookie: other.cookie } })).status).toBe(403);
+      const result = await api(path, { headers: { Cookie: cookie } });
+      expect(result.headers.get("Cache-Control")).toBe("no-store");
+      expect(await result.json()).toMatchObject({ engine, status: "ok", overdue: [] });
+    },
+  );
+});
+
 describe("isolated phone checks", () => {
   test.each(["legacy", "ember"])(
     "only the registered session can probe its phone on %s",

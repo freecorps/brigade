@@ -1,3 +1,4 @@
+import { drainHealth } from "../src/workspace-health.ts";
 // The outbox drain (RFC 0005 "Delivery"): in order, bounded batches, rows deleted only after the send succeeds,
 // backoff after a failure.
 import { env } from "cloudflare:workers";
@@ -271,4 +272,27 @@ describe("OutboxDrain", () => {
       },
     );
   });
+});
+
+test("a stalled drain recovers even when the progress timestamp cannot be written", async () => {
+  const later = NOW + 600_000;
+  await withDrain(
+    1,
+    async () => {},
+    async (drain, sql) => {
+      const observe = (now: number) => drainHealth({ ...drain.sample(), overdue: [] }, now);
+      expect(observe(NOW)).toMatchObject({ status: "ok", outbox: "pending", oldestAgeMs: 0 });
+      expect(observe(later)).toMatchObject({
+        status: "degraded",
+        outbox: "stalled",
+        oldestAgeMs: 600_000,
+      });
+      sql.exec(
+        "create trigger no_health before insert on outbox_drain when new.key = 'last_sent' begin select raise(abort, 'offline'); end",
+      );
+      expect(await drain.drain(later)).toBe(1);
+      expect(observe(later)).toMatchObject({ status: "ok", outbox: "empty", oldestAgeMs: null });
+      expect(drainHealth({ ...drain.sample(), overdue: ["alarm"] }, later).status).toBe("degraded");
+    },
+  );
 });

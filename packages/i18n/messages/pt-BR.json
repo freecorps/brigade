@@ -308,6 +308,14 @@
   "mobile_sync_retrying": "O app continua tentando sozinho.",
   "mobile_sync_offline_hint": "Não foi possível conectar ao Brigade agora. Suas alterações ficam guardadas se você fechar o Brigade e são enviadas quando ele estiver aberto e conseguir conectar.",
   "mobile_change_hint": "Abre as opções",
+  "page_test_send": "Enviar chamado de teste",
+  "page_test_waiting": "Aguardando confirmação…",
+  "page_test_received": "Chamado de teste recebido",
+  "page_test_unknown": "Entrega sem confirmação. Tente de novo.",
+  "page_test_unavailable": "Envio de alertas indisponível. Fale com o administrador.",
+  "page_test_failed": "Falha no teste. Tente de novo.",
+  "page_test_title": "Chamado de teste do Brigade",
+  "page_test_body": "Seu telefone recebeu o chamado de teste.",
   "mobile_session": [
     {
       "declarations": ["input part"],
@@ -323,7 +331,8 @@
         "part=signing_out": "Saindo…",
         "part=pages": "Chamados neste telefone",
         "part=pages_pending": "Configurando…",
-        "part=pages_on": "Ativados",
+        "part=pages_on": "Telefone registrado",
+        "part=pages_direct": "Sem relay. Teste o envio direto.",
         "part=pages_off": "As notificações estão desativadas. Ative-as nos Ajustes para receber chamados aqui.",
         "part=pages_unsupported": "Ainda não neste telefone",
         "part=pages_foreign": "Esta instância envia chamados pelo app próprio dela, não por este. Instale o app da sua empresa para receber chamados.",
@@ -3573,7 +3582,7 @@
         "part=no_workspace": "Sua conta ainda não está em um espaço de trabalho. Crie um para começar ou peça a um proprietário para convidar você.",
         "part=paging_not_opened": "Sem chamados neste telefone: troque para ele uma vez para recebê-los aqui.",
         "part=pages_notice_in": "Este telefone não está chamando você em {name}",
-        "part=paged_here": "Recebe chamados neste telefone",
+        "part=paged_here": "Registrado neste telefone",
         "part=sign_out_failed": "Não foi possível sair da conta, então você continua conectado. Confira sua conexão e tente de novo.",
         "part=sign_out_retry": "Tentar sair de novo",
         "part=*": "Brigade"

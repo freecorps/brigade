@@ -35,7 +35,14 @@ import { provisionWorkspace, workspaceInvitations } from "../src/ember-invitatio
 import { INVITE_ENGINE_BUDGET_MS, notifyInvitation } from "../src/notify-invite.ts";
 import { workspaceIntegrations } from "../src/ember-integrations.ts";
 import { getFunctionName } from "@freecorps/ember-server";
-import { generateRecipient, toBase64url } from "@freecorps/brigade-push";
+import {
+  generateRecipient,
+  toBase64url,
+  openPush,
+  parsePushEnvelope,
+} from "@freecorps/brigade-push";
+import { pageTest } from "../src/page-test.ts";
+import { workerAuth } from "../src/index.ts";
 import { generateInstanceKey } from "@freecorps/brigade-push/instance";
 import { callIdOf, notifyPush } from "../src/notify.ts";
 import type { BrigadeEvent } from "../src/outbox.ts";
@@ -80,7 +87,7 @@ async function owner() {
   });
   expect(created.status).toBe(201);
   const { id } = (await created.json()) as { id: string };
-  return { userId: user.id, cookie, workspaceId: id };
+  return { userId: user.id, cookie, workspaceId: id, address };
 }
 
 type Outcome = { ok: boolean; value?: unknown; error?: unknown };
@@ -955,6 +962,95 @@ async function withResponder(handle?: string) {
   });
   return { workspaceId, shard, stub, deviceId, incident, page };
 }
+
+describe("isolated phone checks", () => {
+  test.each(["legacy", "ember"])(
+    "only the registered session can probe its phone on %s",
+    async (engine) => {
+      const { cookie, workspaceId, userId, address } = await owner();
+      if (engine === "ember") {
+        await provision(workspaceId, userId);
+        await setWorkspaceEngine(env.DB, workspaceId, "ember", Date.now());
+      }
+      const recipient = await generateRecipient();
+      const id = newId("dev", Date.now(), (n) => crypto.getRandomValues(new Uint8Array(n)));
+      const post = (path: string, data: unknown) =>
+        api(path, { method: "POST", headers: { Cookie: cookie }, body: JSON.stringify(data) });
+      const device = {
+        id,
+        platform: "ios",
+        environment: "sandbox",
+        pushToken: "a".repeat(64),
+        voipToken: null,
+        publicKey: toBase64url(recipient.publicKey),
+      };
+      expect(
+        await (await post("/devices/register", { device, workspaces: [workspaceId] })).json(),
+      ).toEqual({ workspaces: { [workspaceId]: "ok" } });
+      const probe = { workspaceId, id, locale: "pt-BR" };
+      const request = new Request(ORIGIN + "/devices/test", {
+        method: "POST",
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify(probe),
+      });
+      const auth = () => workerAuth(env, createExecutionContext(), request);
+      const pushes: { envelope: unknown }[] = [];
+      const configured = {
+        ...env,
+        RELAY_URL: "https://relay.test",
+        RELAY_SEND_TOKEN: "test-token",
+        DASHBOARD_URL: "https://brigade.example.com",
+      };
+      const result = await pageTest(request, configured, auth, async (req) => {
+        pushes.push(await req.json());
+        return Response.json({ status: 200 });
+      });
+      const answer = await result.json<{ check: string; accepted: boolean }>();
+      expect(answer.accepted).toBe(true);
+      expect(pushes).toHaveLength(1);
+      const content = await openPush(recipient, parsePushEnvelope(pushes[0]!.envelope)!);
+      expect(content.title).toContain("teste");
+      expect(content.incident).toBeUndefined();
+      expect(content.workspace).toBeUndefined();
+      const token = content.receipt!.token;
+      expect(JSON.stringify(answer)).not.toContain(token);
+      const poll = async () =>
+        (await post("/devices/test", { ...probe, check: answer.check })).json<{
+          received: number | null;
+        }>();
+      expect(await poll()).toEqual({ received: null });
+      expect((await post("/receipts", { token })).status).toBe(200);
+      const observed = await poll();
+      expect(observed.received).toEqual(expect.any(Number));
+      await post("/receipts", { token });
+      expect(await poll()).toEqual(observed);
+      const second = await sessionCookie(address, PASSWORD);
+      const anotherSession = (data: unknown) =>
+        api("/devices/test", {
+          method: "POST",
+          headers: { Cookie: second },
+          body: JSON.stringify(data),
+        });
+      expect((await anotherSession(probe)).status).toBe(404);
+      expect(await (await anotherSession({ ...probe, check: answer.check })).json()).toEqual({
+        received: null,
+      });
+      await env.DB.prepare("UPDATE page_test SET expires = 0 WHERE id = ?")
+        .bind(answer.check)
+        .run();
+      expect(await poll()).toEqual({ received: null });
+      expect((await post("/devices/test", probe)).status).toBe(503);
+      expect((await post("/devices/test", probe)).status).toBe(429);
+      const other = await owner();
+      const denied = await api("/devices/test", {
+        method: "POST",
+        headers: { Cookie: other.cookie },
+        body: JSON.stringify(probe),
+      });
+      expect(denied.status).toBe(403);
+    },
+  );
+});
 
 describe("delivery receipts on an Ember workspace", () => {
   test("a page planned there carries a receipt token, which POST /receipts records once", async () => {

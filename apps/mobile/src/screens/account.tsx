@@ -1,5 +1,6 @@
 import { FieldGroup, Switch, Text } from "@expo/ui";
 import { ListItem } from "@/components/list-item";
+import { PageTest } from "@/components/page-test";
 import { m } from "@freecorps/brigade-i18n";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -133,7 +134,8 @@ export function AccountScreen() {
   const email = useEmailChoices();
   const signOut = useSignOut();
   const listEnd = useListEnd();
-  const { list, groups } = useSwitcher();
+  const { list, groups, relays } = useSwitcher();
+  const noRelay = list.active && relays[list.active]?.kind === "none";
   const switcher = {
     several: list.instances.length > 1,
     active: groups.find((group) => group.active),
@@ -216,7 +218,10 @@ export function AccountScreen() {
           </FieldGroup.Section>
 
           <FieldGroup.Section title={m.mobile_session({ part: "pages" })}>
-            <ListItem leading={<RowIcon glyph={PAGES_GLYPH} color={colors.severity.sev1.bg} />}>
+            <ListItem
+              supportingText={member.workspaceName}
+              leading={<RowIcon glyph={PAGES_GLYPH} color={colors.severity.sev1.bg} />}
+            >
               <Text
                 textStyle={
                   paging.problem
@@ -226,9 +231,17 @@ export function AccountScreen() {
                       : undefined
                 }
               >
-                {paging.text}
+                {noRelay && member.paging === "on"
+                  ? m.mobile_session({ part: "pages_direct" })
+                  : paging.text}
               </Text>
             </ListItem>
+            {member.paging === "on" ? (
+              <PageTest
+                key={`${list.active}:${member.userId}:${member.workspaceId}`}
+                workspaceId={member.workspaceId}
+              />
+            ) : null}
             {paging.fix ? (
               <ListItem
                 onPress={paging.fix.busy ? undefined : paging.fix.run}

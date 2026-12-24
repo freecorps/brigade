@@ -97,6 +97,7 @@ import {
   asksForPage,
   PAGE_LOCAL_TRIES,
   Pager,
+  sessionTarget,
   type DeadLetterResult,
   type DeviceOutcome,
   type PagePlan,
@@ -1413,6 +1414,12 @@ export class WorkspaceDO extends DurableObject<Env> {
       }
     }
     return done;
+  }
+
+  testTarget(workspaceId: string, user: string, session: string, id: string) {
+    if (this.shard.workspace() !== workspaceId) return null;
+    const device = this.shard.store.get("devices", id);
+    return sessionTarget(device, user, session);
   }
 
   /**
@@ -3200,6 +3207,7 @@ export const WHEN_MOVED: Record<
   recordInvitationEmail: "refuse",
   recordStatusEmail: "refuse",
   registerDevice: "refuse",
+  testTarget: "refuse",
   releaseStatusDomain: "refuse",
   requestPostmortemDraft: "refuse",
   resendInvitation: "refuse",

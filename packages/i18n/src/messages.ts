@@ -38,6 +38,7 @@ export declare const auth_error_required: ServerMessages["auth_error_required"];
 export declare const auth_error_sign_up_closed: ServerMessages["auth_error_sign_up_closed"];
 export declare const auth_error_too_long: ServerMessages["auth_error_too_long"];
 export declare const auth_have_account: ServerMessages["auth_have_account"];
+export declare const auth_incident_workspace: ServerMessages["auth_incident_workspace"];
 export declare const auth_name_invalid: ServerMessages["auth_name_invalid"];
 export declare const auth_name_label: ServerMessages["auth_name_label"];
 export declare const auth_no_account: ServerMessages["auth_no_account"];

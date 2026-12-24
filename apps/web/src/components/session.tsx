@@ -6,6 +6,7 @@ import { LoaderCircleIcon, RefreshCwIcon } from "lucide-react";
 import {
   createContext,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormError } from "@/components/ui/field";
 import { authClient, checkWorkspaceName, createWorkspace, openWorkspace } from "@/lib/auth";
 import { usePageTitle } from "@/lib/page-title";
+import type { IncidentReturn } from "@/lib/incident-return";
 import { setSyncActor } from "@/lib/sync";
 import { useWorkspaces, type Membership } from "@/lib/workspaces";
 import { syncClient } from "@/sync-client";
@@ -28,8 +30,22 @@ import { syncClient } from "@/sync-client";
  * create-workspace form) and the user's role in it. Then it opens the workspace's shard as that member, inside the
  * app shell (its sidebar and top bar); until there is a workspace to show, the plain header frames the page.
  */
-export function RequireWorkspace({ children }: { children: ReactNode }) {
+export function RequireWorkspace({
+  children,
+  incident,
+}: {
+  children: ReactNode;
+  incident?: IncidentReturn;
+}) {
   const session = authClient.useSession();
+  const workspaces = useWorkspaces(session.data?.user.id);
+  // Only a workspace actually shown here identifies the incident. A browser-wide pick
+  // may belong to another tab, or to an entirely different account.
+  const [shown, setShown] = useState<string>();
+  const active = workspaces.active?.id;
+  useEffect(() => {
+    if (active) setShown(active);
+  }, [active]);
   if (session.isPending) {
     return (
       <PlainFrame>
@@ -44,13 +60,15 @@ export function RequireWorkspace({ children }: { children: ReactNode }) {
       </PlainFrame>
     );
   }
-  if (!session.data) return <Navigate to="/sign-in" replace />;
-  return <SignedIn userId={session.data.user.id}>{children}</SignedIn>;
-}
-
-/** Signed in: the member's workspaces (lib/workspaces.ts), then the one shown, or the form when there is none. */
-function SignedIn({ userId, children }: { userId: string; children: ReactNode }) {
-  const workspaces = useWorkspaces(userId);
+  if (!session.data)
+    return (
+      <Navigate
+        to="/sign-in"
+        state={incident ? { incident: { ...incident, workspaceId: shown } } : {}}
+        replace
+      />
+    );
+  const userId = session.data.user.id;
   if (workspaces.isPending) {
     return (
       <PlainFrame>

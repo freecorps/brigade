@@ -382,6 +382,7 @@
   "push_error": "Falhou: {error}",
   "push_paging": "Chamados",
   "auth_sign_in_title": "Entrar no Brigade",
+  "auth_incident_workspace": "Escolha o espaço de trabalho do INC-{number}",
   "auth_sign_in_description": "Use o e-mail e a senha do seu cadastro.",
   "auth_sign_up_title": "Crie sua conta",
   "auth_sign_up_description": "O novo espaço de trabalho será seu. Convide seu time depois de configurar.",

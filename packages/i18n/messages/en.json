@@ -382,6 +382,7 @@
   "push_error": "Failed: {error}",
   "push_paging": "Paging",
   "auth_sign_in_title": "Sign in to Brigade",
+  "auth_incident_workspace": "Choose a workspace for INC-{number}",
   "auth_sign_in_description": "Use the email and password you signed up with.",
   "auth_sign_up_title": "Create your account",
   "auth_sign_up_description": "You will own a new workspace. Invite your team once it is set up.",

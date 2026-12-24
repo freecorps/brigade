@@ -28,6 +28,7 @@ export * from './auth_error_required.js';
 export * from './auth_error_sign_up_closed.js';
 export * from './auth_error_too_long.js';
 export * from './auth_have_account.js';
+export * from './auth_incident_workspace.js';
 export * from './auth_name_invalid.js';
 export * from './auth_name_label.js';
 export * from './auth_no_account.js';

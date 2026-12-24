@@ -261,6 +261,22 @@ test("a session that ends while open goes to sign-in", async () => {
   expect(screen).toHavePathname("/");
 });
 
+test("manual QR fallback returns to the address sheet or replaces a cold-start link", async () => {
+  await launch("signed-out", link);
+  await go(() => router.dismissTo("/add-instance"));
+  expect(rootStack()).toEqual(["add-instance"]);
+  await go(() => router.replace("/"));
+  expect(screen).toHavePathname("/sign-in");
+  await go(() => router.push("/add-instance"));
+  await go(() => router.push("/scan"));
+  await go(() => router.dismissTo("/add-instance"));
+  expect(rootStack()).toEqual(["sign-in", "add-instance"]);
+  await go(() => router.push("/scan"));
+  await go(() => router.replace(link));
+  await go(() => router.dismissTo("/add-instance"));
+  expect(rootStack()).toEqual(["sign-in", "add-instance"]);
+});
+
 test("the instance screens open from sign-in", async () => {
   await launch("signed-out");
   await go(() => router.push("/add-instance"));

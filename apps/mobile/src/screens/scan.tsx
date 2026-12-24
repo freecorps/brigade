@@ -75,7 +75,7 @@ export function Scan() {
   const manual = button(say("enter_address"), () => {
     if (done.current) return;
     done.current = true;
-    router.replace("/add-instance");
+    router.dismissTo("/add-instance");
   });
   return (
     <>

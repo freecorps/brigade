@@ -276,7 +276,7 @@ function ConnectView({
       <ListItem onPress={() => router.replace("/scan")} supportingText={say("scan_hint")}>
         <Text textStyle={{ color: colors.primary }}>{say("scan_again")}</Text>
       </ListItem>
-      <ListItem onPress={() => router.replace("/add-instance")}>
+      <ListItem onPress={() => router.dismissTo("/add-instance")}>
         <Text textStyle={{ color: colors.primary }}>{say("enter_address")}</Text>
       </ListItem>
     </FieldGroup.Section>

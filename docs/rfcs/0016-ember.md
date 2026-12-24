@@ -666,6 +666,35 @@ Brigade before Ember shipped the gap, and hold now only where the status above k
   `authExpired`) every socket whose identity matches a claim (`sid`, `sub`), used by an app's session-end hook.
   Workaround: the 5-minute token and the D1 check on every refresh ("Auth").
 
+## Configuration history experiment (2026-12-24)
+
+Keep the domain event as the source of intent. Defer a general audit trigger on the workspace tables.
+Their `data` is a serialized row. A generic before/after copy would retain fields that the event
+deliberately omits. The outbox drains and deletes delivered rows, so an administrator who needs a
+durable comparison would need a separate, access-controlled projection.
+
+| Edit              | Current event (RFC 0005)                                                           | Candidate fields for an admin comparison                                        |
+| ----------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Escalation policy | `escalation_policy.updated` gives the reason, level count, repeat and default flag | Compare count, repeat and default. Omit recipients.                             |
+| Schedule          | `schedule.updated` gives the reason, zone and layer count                          | Compare zone and count. Omit member lists.                                      |
+| Alert routing     | `alert_route.moved` names the route and destination position                       | Compare previous and next position. Omit filters, headers, secrets and targets. |
+
+Run `vp test run --config vite.ember.config.ts ember/test/config-history.test.ts` in apps/api.
+The isolated Ember 0.11 SQLite fixture models a single typed route change. The trigger reads the
+authenticated subject and writes only the route id, actor, time, field and two numbers. The test checks
+the exact stored shape after a private field also changes, rejects a viewer, responder, anonymous caller
+and another workspace's owner, and checks independent shards. Throwing from the history insert rolls
+back the route and the already staged event. The fixture uses synthetic user claims. A production
+projection would need the effective actor from `actorOf` and the named server mutation for system
+edits, where the RPC has no end-user identity.
+
+The measured write count per fixture edit is one route update and one event insert plus one history
+insert in the same transaction. Renumbering several routes would multiply the trigger cost by changed
+row count. The fixture discards history when its in-memory shard closes. For a pilot, cap retention at
+30 days per workspace, index by time, prune in bounded batches and measure write latency and storage
+before committing to a retention policy. Keep history off the client sync surface. A production query
+would have to recheck current membership and restrict access to owners and admins.
+
 ## Order of work
 
 1. **Relay on Ember's transport** (built). Proves Ember's provider-token and access-token layer with the

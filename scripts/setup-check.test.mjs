@@ -55,6 +55,25 @@ test("reject redirects, HTTP, unexpected session bodies, missing email and unrec
   );
 });
 
+test("a direct-only phone can confirm delivery while the relay check is degraded", async () => {
+  const direct = { ...options, mobile: "direct", registered: true, received: true };
+  const degraded = fake({ ...config, relay: null }, null, "degraded");
+  assert.equal((await check(direct, degraded)).step, "paging");
+  const confirmed = { ...direct, "relay-absent-only": true };
+  const result = await check(confirmed, degraded);
+  assert.equal(result.step, "complete");
+  assert.equal(result.paging, "degraded");
+  assert.equal((await check({ ...confirmed, received: false }, degraded)).receipt, "unknown");
+  assert.equal(
+    (await check(confirmed, fake({ ...config, relay: null }, null, "unknown"))).step,
+    "paging",
+  );
+  assert.equal(
+    (await check({ ...confirmed, mobile: "relay" }, fake(config, null, "degraded"))).step,
+    "paging",
+  );
+});
+
 test("explicit web-only setup requires neither phone nor relay and reports missing email", async () => {
   const result = await check(
     { ...options, email: "off", mobile: "off" },

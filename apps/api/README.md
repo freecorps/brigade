@@ -519,6 +519,8 @@ node scripts/setup-check.mjs --url https://brigade.example.com
    Allow a minute for the public config cache. Pass `--mobile relay --relay https://relay.example.com`
    with the app build's actual relay origin. Use `--mobile direct` only for an own build targeting its
    default instance with direct provider credentials. Add the installed version, for example `--app 0.2.0`.
+   On a direct-only installation the watchdog can report degraded. Inspect `/api/health/paging` while
+   signed in. Pass `--relay-absent-only` only if `relay_not_configured` is the sole reason.
 5. Pair a test device, confirm registration for this workspace and add `--registered`. In a disposable
    workspace target only that responder in a test policy. Have a second test user declare a synthetic
    incident with that policy. Check the device's delivered stage, acknowledge and resolve. Add `--received`

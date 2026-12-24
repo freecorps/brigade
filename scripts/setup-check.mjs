@@ -100,10 +100,15 @@ export async function check(options, fetcher = fetch) {
       fallback,
     };
   const health = await probe("health/paging");
-  if (health?.status !== "ok")
+  // The public probe omits reasons. Only an operator can distinguish a missing relay
+  // on a direct-only installation from a stalled pipeline in the signed-in health view.
+  const directOnly = options.mobile === "direct" && !config.relay && health?.status === "degraded";
+  if (health?.status !== "ok" && !(directOnly && options["relay-absent-only"]))
     return {
       step: "paging",
-      next: "Check Phones and pages and the watchdog. Wait for a healthy beat.",
+      next: directOnly
+        ? "Check the signed-in /api/health/paging response. Add --relay-absent-only if relay_not_configured is the sole reason."
+        : "Check Phones and pages and the watchdog. Wait for a healthy beat.",
       fallback,
     };
   if (!options.registered)
@@ -119,7 +124,13 @@ export async function check(options, fetcher = fetch) {
       next: "Run the isolated test incident drill. Pass --received only after observing delivery for this device.",
       fallback,
     };
-  return { step: "complete", mobile: options.mobile, receipt: "operator-confirmed", fallback };
+  return {
+    step: "complete",
+    mobile: options.mobile,
+    paging: health.status,
+    receipt: "operator-confirmed",
+    fallback,
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
@@ -132,6 +143,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       app: { type: "string" },
       relay: { type: "string" },
       registered: { type: "boolean" },
+      "relay-absent-only": { type: "boolean" },
       received: { type: "boolean" },
     },
   });

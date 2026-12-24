@@ -295,7 +295,14 @@ export const OPERATION_ERRORS = {
   pingHeartbeat: ["not_found", ...SHARD_FAILED],
   sendAlerts: ["not_found", ...SHARD_FAILED],
   listWorkspaces: ["unauthenticated", "unavailable"],
-  createWorkspace: [...SIGNED_IN, "invalid_args", "workspace_limit", "internal"],
+  createWorkspace: [
+    ...SIGNED_IN,
+    "invalid_args",
+    "workspace_limit",
+    "request_conflict",
+    "provision_pending",
+    "unavailable",
+  ],
   listMembers: ["unauthenticated", "invalid_workspace_id", "not_a_member", "unavailable"],
   changeMemberRole: [...MEMBER, "invalid_args"],
   removeMember: MEMBER,
@@ -610,8 +617,14 @@ export function createClient(options: ClientOptions) {
       call<{ workspaces: Membership[] }, "listWorkspaces">("listWorkspaces", "GET", "/workspaces"),
 
     /** `POST /workspaces`: the signed-in user becomes its owner. */
-    createWorkspace: (body: { name: Infer<typeof workspaceName> }) =>
-      call<Workspace, "createWorkspace">("createWorkspace", "POST", "/workspaces", { body }),
+    createWorkspace: (
+      body: { name: Infer<typeof workspaceName> },
+      options: { idempotencyKey?: string } = {},
+    ) =>
+      call<Workspace, "createWorkspace">("createWorkspace", "POST", "/workspaces", {
+        body,
+        headers: options.idempotencyKey ? { "Idempotency-Key": options.idempotencyKey } : {},
+      }),
 
     /** `GET /workspaces/:id/members`: everyone in the workspace, oldest membership first. */
     listMembers: (workspaceId: string) =>

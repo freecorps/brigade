@@ -49,11 +49,10 @@ changing how deliveries are signed or what a payload holds, run `vp run sdk-fixt
 
 Better Auth on D1 (`DB`), with email and password and the organization plugin: a workspace is an organization,
 and its roles are Brigade's (`owner`, `admin`, `responder`, `viewer`) from `@freecorps/brigade-schema`. Ids are
-prefixed ULIDs (`usr_…`, `ws_…`, RFC 0003). `POST /workspaces` creates a workspace with Better Auth; its
-`afterCreateOrganization` hook calls `WorkspaceDO.provision()`, which runs `workspace.create` in the new shard so
-`workspace.created` lands in its outbox. If that fails, the hook deletes the workspace and its membership again
-before Better Auth makes it active, and the request answers `500`. `workspace.create` is server-only
-(`serverMutations` in the schema): a socket cannot run it.
+prefixed ULIDs (`usr_…`, `ws_…`, RFC 0003). `POST /workspaces` reserves an id in D1 before the server runs
+`workspace.create` and writes `workspace.created` to the shard outbox. Apply migration 0018 first. On
+`503 provision_pending` retry with the same `Idempotency-Key`. Scheduled recovery keeps the id available
+to clients without a key for ten minutes after completion (RFC 0004).
 
 Workers never set `NODE_ENV`, so `src/auth.ts` sets what Better Auth would derive from it: cookies are `Secure` and
 `__Secure-` prefixed when the request came over HTTPS, and rate limiting is on, counted per client IP

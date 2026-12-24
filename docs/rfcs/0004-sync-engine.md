@@ -388,7 +388,8 @@ server → client
   with the ready flag after confirmation. The owner's D1 session can then select it.
   A client can reuse an `Idempotency-Key` (1–96 letters, digits, hyphens or underscores) across lost responses.
   Keys are scoped to the creator. Reuse for a different name or after leaving returns 409. With no key, only
-  outstanding requests by the same owner for the same name coalesce.
+  outstanding requests by the same owner for the same name coalesce, plus a ten-minute replay window
+  after scheduled recovery so the dashboard and app can pick up the recovered id.
 - A lost RPC returns 503 `provision_pending`. The cron retries ten oldest pending intents per tick sweep,
   moving them to the back first. An interruption before the reservation commits leaves no shard to undo.
   After dispatch we always complete creation, even when the acknowledgement was lost. A rollback of a

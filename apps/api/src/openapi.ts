@@ -474,8 +474,17 @@ const LISTED: readonly Operation[] = [
     summary: "Create a workspace",
     description:
       "The signed-in user becomes its owner, and it becomes the session's active workspace. Bodies over 4 KiB are " +
-      "refused. A `400` for a bad name lists the problems in `issues`.",
+      "refused. A `400` for a bad name lists the problems in `issues`. Retry pending creation with the same key.",
     auth: "session",
+    parameters: [
+      {
+        name: "Idempotency-Key",
+        in: "header",
+        description: "A stable id for this owner's creation request.",
+        required: false,
+        schema: { type: "string", pattern: "^[A-Za-z0-9_-]{1,96}$" },
+      },
+    ],
     body: {
       type: "object",
       properties: { name: toJsonSchema(workspaceName) },
@@ -486,7 +495,8 @@ const LISTED: readonly Operation[] = [
       refusals(SIGNED_IN, {
         400: ["invalid_args"],
         403: ["workspace_limit"],
-        500: ["internal"],
+        409: ["request_conflict"],
+        503: ["provision_pending", "unavailable"],
       }),
     ),
   },

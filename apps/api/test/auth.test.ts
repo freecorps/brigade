@@ -554,66 +554,82 @@ describe("POST /workspaces", () => {
     });
   });
 
-  test.each(["before", "after"])("recover a Worker lost %s the shard RPC", async (when) => {
-    const ana = await signUp("Ana");
-    const headers = { Cookie: ana.cookie, Origin: ORIGIN, "Idempotency-Key": "one" };
-    const body = JSON.stringify({ name: "Ops" });
-    const request = new Request(`${ORIGIN}/workspaces`, { method: "POST", headers, body });
-    const interrupted = {
-      ...env,
-      WORKSPACE: {
-        getByName(id: string) {
-          return {
-            async provision(
-              ...args: Parameters<ReturnType<typeof env.WORKSPACE.getByName>["provision"]>
-            ) {
-              if (when === "after") await env.WORKSPACE.getByName(id).provision(...args);
-              throw new Error("lost response");
-            },
-          };
+  test.each(["before", "after", "unkeyed"])(
+    "recover a Worker lost %s the shard RPC",
+    async (when) => {
+      const ana = await signUp("Ana");
+      const headers: Record<string, string> = { Cookie: ana.cookie, Origin: ORIGIN };
+      if (when !== "unkeyed") headers["Idempotency-Key"] = "one";
+      const body = JSON.stringify({ name: "Ops" });
+      const request = new Request(`${ORIGIN}/workspaces`, { method: "POST", headers, body });
+      const interrupted = {
+        ...env,
+        WORKSPACE: {
+          getByName(id: string) {
+            return {
+              async provision(
+                ...args: Parameters<ReturnType<typeof env.WORKSPACE.getByName>["provision"]>
+              ) {
+                if (when === "after") await env.WORKSPACE.getByName(id).provision(...args);
+                throw new Error("lost response");
+              },
+            };
+          },
         },
-      },
-    } as unknown as Env;
-    const response = await postWorkspace(
-      request,
-      () => workerAuth(env, createExecutionContext(), request),
-      interrupted,
-    );
-    expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: "provision_pending" });
-    expect(
-      await env.DB.prepare('select count(*) as n from member where "userId"=?')
-        .bind(ana.user.id)
-        .first("n"),
-    ).toBe(0);
-    const retry = () => api("/workspaces", { method: "POST", headers, body });
-    const [first, second] = await Promise.all([
-      retry(),
-      retry(),
-      recoverWorkspaces(env, Date.now() + 120_000),
-    ]);
-    expect(first.status).toBe(201);
-    const { id } = (await first.json()) as { id: string };
-    expect(await second.json()).toEqual({ id, name: "Ops" });
-    expect(await (await retry()).json()).toEqual({ id, name: "Ops" });
-    expect(
-      (
-        await api("/workspaces", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ name: "Other" }),
-        })
-      ).status,
-    ).toBe(409);
-    expect(
-      await env.DB.prepare('select count(*) as n from member where "userId"=?')
-        .bind(ana.user.id)
-        .first("n"),
-    ).toBe(1);
-    await runInDurableObject(env.WORKSPACE.getByName(id), (_instance, state) => {
-      expect(state.storage.sql.exec("select count(*) as n from outbox").one().n).toBe(1);
-    });
-  });
+      } as unknown as Env;
+      const response = await postWorkspace(
+        request,
+        () => workerAuth(env, createExecutionContext(), request),
+        interrupted,
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: "provision_pending" });
+      expect(
+        await env.DB.prepare('select count(*) as n from member where "userId"=?')
+          .bind(ana.user.id)
+          .first("n"),
+      ).toBe(0);
+      const retry = () => api("/workspaces", { method: "POST", headers, body });
+      if (when === "unkeyed") {
+        await recoverWorkspaces(env, Date.now() + 120_000);
+        const existing = await env.DB.prepare(
+          'select "organizationId" from member where "userId"=?',
+        )
+          .bind(ana.user.id)
+          .first("organizationId");
+        expect(existing).toBeTruthy();
+        expect(await (await retry()).json()).toEqual({ id: existing, name: "Ops" });
+        expect(await (await retry()).json()).toEqual({ id: existing, name: "Ops" });
+        return;
+      }
+      const [first, second] = await Promise.all([
+        retry(),
+        retry(),
+        recoverWorkspaces(env, Date.now() + 120_000),
+      ]);
+      expect(first.status).toBe(201);
+      const { id } = (await first.json()) as { id: string };
+      expect(await second.json()).toEqual({ id, name: "Ops" });
+      expect(await (await retry()).json()).toEqual({ id, name: "Ops" });
+      expect(
+        (
+          await api("/workspaces", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ name: "Other" }),
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        await env.DB.prepare('select count(*) as n from member where "userId"=?')
+          .bind(ana.user.id)
+          .first("n"),
+      ).toBe(1);
+      await runInDurableObject(env.WORKSPACE.getByName(id), (_instance, state) => {
+        expect(state.storage.sql.exec("select count(*) as n from outbox").one().n).toBe(1);
+      });
+    },
+  );
 
   test(`a user belongs to at most ${WORKSPACE_LIMIT} workspaces`, async () => {
     const ana = await signUp("Founder");

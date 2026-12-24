@@ -28,10 +28,15 @@ export async function createWorkspaceInD1(
 ): Promise<CreatedWorkspace> {
   const now = Date.now();
   const id = authId("organization", now, randomBytes);
-  // Older clients don't send a key. Coalesce the same name only while creation is pending.
+  // A sweep can complete between a 503 and a retry from a client without a key.
   const requestKey = key ? "key:" + key : "pending:" + name;
   const engine = env.NEW_WORKSPACE_ENGINE === "ember" ? "ember" : "brigade";
-  const [, selected] = await env.DB.batch<Intent>([
+  const [, , selected] = await env.DB.batch<Intent>([
+    env.DB.prepare(
+      `update workspace_provision set requestKey = 'done:' || id
+       where ownerId = ? and requestKey = ? and requestKey like 'pending:%'
+         and ready = 1 and attempted < ?`,
+    ).bind(owner.id, requestKey, now - 10 * 60_000),
     env.DB.prepare(
       `insert into workspace_provision (id, ownerId, name, locale, engine, requestKey, created, attempted)
        select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7
@@ -81,9 +86,11 @@ async function finish(env: ProvisionEnv, intent: Intent): Promise<CreatedWorkspa
         .bind(authId("member", created, randomBytes), at, id),
       db
         .prepare(`update workspace_provision set ready = 1,
-        requestKey = case when requestKey like 'pending:%' then 'done:' || id else requestKey end
+        requestKey = case when requestKey like 'pending:%' and attempted = created
+                         then 'done:' || id else requestKey end,
+        attempted = ?
         where id = ? and ready = 0`)
-        .bind(id),
+        .bind(Date.now(), id),
     ]);
     return { ok: true, id, name };
   } catch {

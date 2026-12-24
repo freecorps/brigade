@@ -36,6 +36,8 @@ import { INVITE_ENGINE_BUDGET_MS, notifyInvitation } from "../src/notify-invite.
 import { workspaceIntegrations } from "../src/ember-integrations.ts";
 import { getFunctionName } from "@freecorps/ember-server";
 import { generateRecipient, toBase64url } from "@freecorps/brigade-push";
+import { generateInstanceKey } from "@freecorps/brigade-push/instance";
+import { callIdOf, notifyPush } from "../src/notify.ts";
 import type { BrigadeEvent } from "../src/outbox.ts";
 import { sessionCookie } from "./session.ts";
 
@@ -865,7 +867,7 @@ describe("acknowledging an incident on an Ember workspace", () => {
 });
 
 /** An Ember workspace with Bia, a responder, and her phone. */
-async function withResponder() {
+async function withResponder(handle?: string) {
   const { userId, cookie, workspaceId } = await owner();
   await provision(workspaceId, userId);
   await setWorkspaceEngine(env.DB, workspaceId, "ember", Date.now());
@@ -911,8 +913,9 @@ async function withResponder() {
         id: deviceId,
         platform: "ios",
         environment: "sandbox",
-        pushToken: "a".repeat(64),
-        voipToken: null,
+        ...(handle
+          ? { handle, tag: toBase64url(random(32)), voip: true, envelope: 2 }
+          : { pushToken: "a".repeat(64), voipToken: null }),
         publicKey: toBase64url((await generateRecipient()).publicKey),
       },
     },
@@ -977,42 +980,58 @@ describe("delivery receipts on an Ember workspace", () => {
 });
 
 describe("a page the Queue is late with, on an Ember workspace", () => {
-  test("goes out from the shard through the relay, with the shard's plan and record", async () => {
-    const ws = await withResponder();
-    const late = ws.page();
-    let leased = false;
-    const requests: unknown[] = [];
-    const out = await sendOverdue(
-      {
-        env: {},
-        runMutation: async (ref, args) => {
-          const name = getFunctionName(ref as never);
-          if (name === "paging:overdue") {
-            if (leased) return [];
-            leased = true;
-            return [{ event: late, tries: 1 }];
-          }
-          const res = await ws.stub.mutation(ws.shard, name, args, null, true);
-          if (!res.ok) throw new Error(`${name}: ${JSON.stringify(res.error)}`);
-          return res.value;
-        },
-      },
-      {
-        WORKSPACE: env.WORKSPACE,
+  test.each(["token", "handle"])(
+    "sends a %s page locally and ignores the Queue replay",
+    async (route) => {
+      const handle =
+        route === "handle"
+          ? `k1.${toBase64url(crypto.getRandomValues(new Uint8Array(96)))}`
+          : undefined;
+      const ws = await withResponder(handle);
+      const late = ws.page();
+      let leased = false;
+      const requests: unknown[] = [];
+      const environment = {
+        ...env,
         RELAY_URL: "https://relay.test",
         RELAY_SEND_TOKEN: "test-token",
-        BETTER_AUTH_SECRET: env.BETTER_AUTH_SECRET,
-      } as never,
-      async (request) => {
+        RELAY_INSTANCE_KEY: (await generateInstanceKey()).privateKey,
+        DASHBOARD_URL: "https://brigade.example.com",
+      };
+      const send = async (request: Request) => {
         requests.push(await request.json());
         return Response.json({ status: 200 });
-      },
-    );
-    expect(out).toEqual({ sent: 1 });
-    expect(requests).toHaveLength(1);
-    // Recorded on the shard: the Queue's copy, if it comes now, plans nobody again.
-    expect(await workspacePager(env, ws.workspaceId).planPage(late)).toMatchObject({ send: false });
-  });
+      };
+      const out = await sendOverdue(
+        {
+          env: {},
+          runMutation: async (ref, args) => {
+            const name = getFunctionName(ref as never);
+            if (name === "paging:overdue") {
+              if (leased) return [];
+              leased = true;
+              return [{ event: late, tries: 1 }];
+            }
+            const res = await ws.stub.mutation(ws.shard, name, args, null, true);
+            if (!res.ok) throw new Error(`${name}: ${JSON.stringify(res.error)}`);
+            return res.value;
+          },
+        },
+        environment,
+        send,
+      );
+      expect(out).toEqual({ sent: 1 });
+      if (handle) {
+        expect(requests).toMatchObject([
+          { handle, urgency: "page" },
+          { handle, kind: "call", callId: await callIdOf(late.id) },
+        ]);
+      } else expect(requests).toMatchObject([{ deviceToken: "a".repeat(64) }]);
+      const sent = requests.length;
+      expect(await notifyPush(late, 1, environment, send)).toBe(false);
+      expect(requests).toHaveLength(sent);
+    },
+  );
 });
 
 describe("the shard's own send of late pages", () => {

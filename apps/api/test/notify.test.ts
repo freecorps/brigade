@@ -2807,6 +2807,37 @@ describe("relay handles (RFC 0015)", () => {
       new URL(request.url).hostname.endsWith("push.apple.com");
     const path = (request: V1Request) => new URL(request.url).pathname;
 
+    test("a late Queue replay after provider refusal and relay timeout cannot ring the handle twice", async () => {
+      const ws = await workspace();
+      const phone = await handlePhone(ws, bia, { token: "apns", voip: true, envelope: 2 });
+      const { event } = await ws.declare(MONITOR_ACTOR, "sev1");
+      const fake = v1Relay((request) => {
+        if (toApple(request)) {
+          return Response.json({ reason: "InvalidProviderToken" }, { status: 403 });
+        }
+        if (path(request) === "/send") throw new DOMException("Timed out", "TimeoutError");
+        return Response.json({ status: 200 });
+      });
+      const environment = directHandleEnv();
+      await deliver(event, fake.send, { environment });
+      expect(fake.requests.some(toApple)).toBe(true);
+      expect(fake.requests.some((r) => path(r) === "/send")).toBe(true);
+      const handled = fake.requests.filter((r) => path(r) === "/v1/send");
+      expect(handled).toMatchObject([
+        { signed: true, body: { handle: phone.handle, urgency: "page" } },
+        {
+          signed: true,
+          body: { handle: phone.handle, kind: "call", callId: await callIdOf(event.id) },
+        },
+      ]);
+      const sent = fake.requests.length;
+      expect(await deliver(event, fake.send, { attempts: 2, environment })).toEqual({
+        acked: ["msg-0"],
+        retried: [],
+      });
+      expect(fake.requests).toHaveLength(sent);
+    });
+
     test("a direct send whose relay /send then times out still pages the phone through its handle", async () => {
       const ws = await workspace();
       const phone = await handlePhone(ws, bia, { token: "apns" });

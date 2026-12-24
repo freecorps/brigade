@@ -16,6 +16,8 @@ export type NativeField = {
   /** Starts a group of its own under this title (sign-up's workspace, apart from the account's fields). */
   section?: string;
   secure?: boolean;
+  visibility?: { visible: boolean; label: string; onPress: () => void };
+  inputRef?: (input: { focus: () => void } | null) => void;
   /** What a password manager fills in (`textContentType` on iOS, `contentType` on Android). */
   autoComplete?: NonNullable<TextInputProps["autoComplete"]>;
   keyboardType?: KeyboardTypeOptions;
@@ -99,11 +101,15 @@ export function NativeForm({
               last={index === fields.length - 1}
               inputRef={(input) => {
                 refs.current[index] = input;
+                field.inputRef?.(input);
               }}
               onNext={() =>
                 index === fields.length - 1 ? submit?.onPress() : refs.current[index + 1]?.focus()
               }
             />
+            {field.visibility ? (
+              <Button label={field.visibility.label} onPress={field.visibility.onPress} />
+            ) : null}
             {field.error || field.hint ? (
               <FieldGroup.SectionFooter>
                 <Text textStyle={field.error ? { color: colors.destructive } : undefined}>
@@ -162,7 +168,7 @@ function FormField({
       value={value}
       onChangeText={field.onChange}
       placeholder={field.placeholder ?? field.label}
-      secureTextEntry={field.secure}
+      secureTextEntry={field.secure && !field.visibility?.visible}
       autoComplete={field.autoComplete}
       keyboardType={field.keyboardType}
       autoCapitalize={field.autoCapitalize}

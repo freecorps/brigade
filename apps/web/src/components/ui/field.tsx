@@ -1,6 +1,6 @@
 import { cn } from "cn";
 import { CircleAlertIcon } from "lucide-react";
-import { useId, type ComponentProps, type Ref } from "react";
+import { useId, type ReactNode, type ComponentProps, type Ref } from "react";
 
 // A labelled text input in the dashboard's form style (the declare form's input): label above, hint and error
 // below, error tied to the input with aria-describedby. 16px text, so iOS does not zoom into it.
@@ -8,6 +8,7 @@ export function Field({
   label,
   hint,
   error,
+  trailing,
   className,
   ref,
   ...input
@@ -16,6 +17,7 @@ export function Field({
   hint?: string;
   /** Shown under the input, announced, and marks it invalid. */
   error?: string;
+  trailing?: ReactNode;
   ref?: Ref<HTMLInputElement>;
 }) {
   const id = useId();
@@ -29,14 +31,20 @@ export function Field({
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      <input
-        ref={ref}
-        id={id}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={describedBy || undefined}
-        className="field w-full min-w-0 px-3 focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive"
-        {...input}
-      />
+      <div className="relative">
+        <input
+          ref={ref}
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={describedBy || undefined}
+          className={cn(
+            "field w-full min-w-0 px-3 focus-visible:ring-3 focus-visible:ring-ring aria-invalid:border-destructive aria-invalid:focus-visible:ring-destructive",
+            trailing && "pr-12",
+          )}
+          {...input}
+        />
+        {trailing}
+      </div>
       {error ? (
         <p id={errorId} className="flex items-start gap-1.5 text-sm text-destructive">
           <CircleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0" />

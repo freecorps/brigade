@@ -5,7 +5,7 @@ export type Auth_Error_CredentialsInputs = {};
 /**
 * | output |
 * | --- |
-* | "That email and password do not match an account." |
+* | "Check your email and password or reset your password." |
 *
 * @param {Auth_Error_CredentialsInputs} inputs
 * @param {{ locale?: "en" | "pt-BR" }} options

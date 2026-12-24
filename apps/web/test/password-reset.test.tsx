@@ -147,6 +147,41 @@ async function submit() {
 const asked = (path: string) => network.requests.filter((one) => one.url.endsWith(path));
 
 describe("the sign-in page", () => {
+  test("focuses invalid fields and keeps one password input across a reveal and a throttled double submit", async () => {
+    await open("/sign-in", (url) =>
+      url.endsWith("/sign-in/email")
+        ? Response.json({}, { status: 429, headers: { "Retry-After": "24" } })
+        : Response.json({}),
+    );
+    const email = input("Email");
+    const password = input("Password");
+    await type(email, "invalid");
+    await submit();
+    await vi.waitFor(() => expect(document.activeElement).toBe(email));
+    await type(email, "ana@example.com");
+    await submit();
+    await vi.waitFor(() => expect(document.activeElement).toBe(password));
+    await type(password, "sample password");
+    for (const label of ["Show password", "Hide password"]) {
+      await act(async () =>
+        document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click(),
+      );
+      expect(input("Password")).toBe(password);
+      expect(password.value).toBe("sample password");
+      expect(password.autocomplete).toBe("current-password");
+    }
+    expect(password.type).toBe("password");
+    await act(async () => {
+      const form = document.querySelector("form")!;
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    await settle();
+    expect(asked("/sign-in/email")).toHaveLength(1);
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("24 s");
+    expect(email.value).toBe("ana@example.com");
+  });
+
   test("leads to the forgot-password page", async () => {
     await open("/sign-in", () => Response.json({}));
     const link = [...document.querySelectorAll("a")].find(

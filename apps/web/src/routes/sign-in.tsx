@@ -1,6 +1,6 @@
 import { m } from "@freecorps/brigade-i18n";
 import { createFileRoute, Link, Navigate, useLocation, useNavigate } from "@tanstack/react-router";
-import { LoaderCircleIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, LoaderCircleIcon } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AuthPage } from "@/components/auth-page";
 import { usePreferences } from "@/components/preferences";
@@ -39,6 +39,8 @@ function SignIn() {
   const [errors, setErrors] = useState<FieldErrors<SignInField>>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const [visible, setVisible] = useState(false);
   const refs = { email: useRef<HTMLInputElement>(null), password: useRef<HTMLInputElement>(null) };
 
   // Also handles a session restored in another tab.
@@ -60,19 +62,35 @@ function SignIn() {
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (sending.current) return;
     const found = checkSignIn(values);
     setErrors(found);
     setFailure(null);
     const first = (["email", "password"] as const).find((field) => found[field]);
-    if (first) return refs[first].current?.focus();
+    if (first) {
+      const input = refs[first].current;
+      requestAnimationFrame(() => {
+        if (!input?.isConnected) return;
+        input.focus({ preventScroll: true });
+        input.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
+    sending.current = true;
     setBusy(true);
+    let retryAfter: string | null = null;
     try {
       const { error } = await authClient.signIn.email({
         email: values.email.trim(),
         password: values.password,
+        fetchOptions: {
+          onError: ({ response }) => {
+            retryAfter = response.headers.get("Retry-After");
+          },
+        },
       });
       if (error) {
-        setFailure(authErrorMessage(error, "sign-in"));
+        setFailure(authErrorMessage({ ...error, retryAfter }, "sign-in"));
         setBusy(false);
         return;
       }
@@ -87,13 +105,15 @@ function SignIn() {
     } catch {
       setFailure(authErrorMessage(null, "sign-in"));
       setBusy(false);
+    } finally {
+      sending.current = false;
     }
   };
 
   return (
     <AuthPage
       title={m.auth_sign_in_title()}
-      description={m.auth_sign_in_description()}
+      description={window.location.host}
       footer={
         // A closed instance offers sign-up only from an invitation's link (RFC 0002 "Sign-up modes").
         invitation || signUpMode === "open" || signUpMode === "invite" ? (
@@ -102,7 +122,7 @@ function SignIn() {
             <Link
               to="/sign-up"
               search={invitation ? { invitation } : {}}
-              className="font-medium text-primary underline-offset-4 hover:underline"
+              className="inline-flex min-h-11 items-center rounded-md font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring"
             >
               {m.auth_to_sign_up()}
             </Link>
@@ -112,7 +132,12 @@ function SignIn() {
         ) : undefined
       }
     >
-      <form onSubmit={submit} noValidate className="flex flex-col gap-4" aria-busy={busy}>
+      <form
+        onSubmit={submit}
+        noValidate
+        className="flex flex-col gap-3 [&_input]:min-h-11 [&_input]:rounded-xl"
+        aria-busy={busy}
+      >
         <Field
           ref={refs.email}
           label={m.auth_email_label()}
@@ -128,20 +153,32 @@ function SignIn() {
         <Field
           ref={refs.password}
           label={m.auth_password_label()}
-          type="password"
+          type={visible ? "text" : "password"}
+          autoCapitalize="none"
+          spellCheck={false}
+          trailing={
+            <button
+              type="button"
+              aria-label={m.mobile_session({ part: visible ? "hide_password" : "show_password" })}
+              className="absolute inset-y-0 right-0 grid size-11 place-items-center rounded-xl text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring"
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => setVisible((show) => !show)}
+            >
+              {visible ? <EyeOffIcon aria-hidden size={20} /> : <EyeIcon aria-hidden size={20} />}
+            </button>
+          }
           autoComplete="current-password"
           value={values.password}
           onChange={(event) => set("password")(event.target.value)}
           error={errors.password}
         />
-        <Link
-          to="/forgot-password"
-          className="self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
-        >
-          {m.reset_page({ part: "forgot_link", email: "" })}
-        </Link>
         {failure ? <FormError>{failure}</FormError> : null}
-        <Button type="submit" disabled={busy} focusableWhenDisabled className="mt-2 w-full">
+        <Button
+          type="submit"
+          disabled={busy}
+          focusableWhenDisabled
+          className="mt-1 min-h-12 w-full rounded-xl text-base"
+        >
           {busy ? (
             <>
               <LoaderCircleIcon aria-hidden className="animate-spin motion-reduce:animate-none" />
@@ -151,6 +188,12 @@ function SignIn() {
             m.auth_sign_in_submit()
           )}
         </Button>
+        <Link
+          to="/forgot-password"
+          className="inline-flex min-h-11 items-center self-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:ring-3 focus-visible:ring-ring"
+        >
+          {m.reset_page({ part: "forgot_link", email: "" })}
+        </Link>
       </form>
     </AuthPage>
   );

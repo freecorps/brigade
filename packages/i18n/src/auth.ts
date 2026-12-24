@@ -46,7 +46,20 @@ export function readSignUpMode(config: unknown): SignUpMode {
 }
 
 /** The shape Better Auth's client returns errors in (`{ status, code?, message? }`), or a thrown fetch error. */
-export type AuthFailure = { status?: number; code?: string } | null | undefined;
+export type AuthFailure =
+  | { status?: number; code?: string; retryAfter?: string | null }
+  | null
+  | undefined;
+
+/** Retry-After accepts delta seconds or an HTTP date. Never replay credentials on a timer. */
+function retrySeconds(value: string) {
+  const seconds = /^\d+$/.test(value)
+    ? Number(value)
+    : value.endsWith(" GMT")
+      ? Math.ceil((Date.parse(value) - Date.now()) / 1000)
+      : 0;
+  return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
+}
 
 /**
  * What to tell the user about a failed sign-in or sign-up. `after-sign-up`: the sign-in a form makes right after a
@@ -70,6 +83,11 @@ export function authErrorMessage(
     return m.account_flow({ part: "sign_up_taken", name: "" });
   }
   if (status === 0) return m.auth_error_network();
+  if (during === "sign-in" && (status === 429 || status === 503)) {
+    const seconds = error?.retryAfter && retrySeconds(error.retryAfter.trim());
+    if (seconds) return m.auth_retry_seconds({ seconds });
+    if (status === 503) return m.auth_error_unavailable();
+  }
   // The instance's sign-up mode refused the address (RFC 0002 "Sign-up modes").
   if (during === "sign-up" && error?.code === "SIGN_UP_CLOSED")
     return m.auth_error_sign_up_closed();

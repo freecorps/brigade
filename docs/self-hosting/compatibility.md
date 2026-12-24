@@ -52,7 +52,7 @@ Count delivery only when the device receipt is visible. Record unknown where uns
 - **2026-11-08, historical deployment.** Three dev workspaces and one production workspace switched to
   Ember. The migration report recorded no staging Worker. Confirm the live targets for this candidate.
   [Migration record](../rfcs/0016-ember.md#data-migration)
-- **2026-12-24, source and automated checks.** Ember 0.11.0, Better Auth 1.7.29. The local setup tests
+- **2026-12-24, source and automated checks.** Ember 0.11.1, Better Auth 1.7.29. The local setup tests
   simulate readiness, registration and receipt states. The label table was checked against both catalogs.
   Physical device results for the current candidate remain open. [Runtime notes](../rfcs/0016-ember.md#ember-gaps)
 

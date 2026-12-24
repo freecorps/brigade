@@ -35,9 +35,9 @@
     "@freecorps/brigade-status-edge": "workspace:*",
     "@freecorps/brigade-sync": "workspace:*",
     "@freecorps/brigade-ui": "workspace:*",
-    "@freecorps/ember-auth": "0.11.0",
-    "@freecorps/ember-runtime": "0.11.0",
-    "@freecorps/ember-server": "0.11.0",
+    "@freecorps/ember-auth": "0.11.1",
+    "@freecorps/ember-runtime": "0.11.1",
+    "@freecorps/ember-server": "0.11.1",
     "better-auth": "1.7.29"
   },
   "devDependencies": {

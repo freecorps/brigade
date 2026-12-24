@@ -185,15 +185,9 @@ function SignInForm() {
   return (
     <NativeForm
       brand={m.auth_sign_in_title()}
-      intro={[
-        where,
-        m.auth_sign_in_description(),
-        // Closed: no way to sign up from the app, and the form says so up front.
-        signUpMode === "closed" ? m.auth_error_sign_up_closed() : "",
-        noRelay ? `${sayInstances("no_relay")}. ${sayInstances("no_relay_body", host)}` : "",
-      ]
-        .filter(Boolean)
-        .join("\n\n")}
+      intro={where}
+      notice={noRelay ? sayInstances("no_relay") : undefined}
+      linksFooter={signUpMode === "closed" ? m.auth_error_sign_up_closed() : undefined}
       fields={[
         {
           key: "email",

@@ -40,10 +40,12 @@ export function NativeForm({
   brand,
   title,
   intro,
+  notice,
   fields,
   problem,
   submit,
   links = [],
+  linksFooter,
 }: NativeFormProps) {
   const colors = useTheme();
   const system = useSystemColors();
@@ -68,6 +70,14 @@ export function NativeForm({
           </RNHostView>
         ) : intro ? (
           <Text style={{ typography: "bodyLarge" }}>{intro}</Text>
+        ) : null}
+        {notice ? (
+          <Text
+            modifiers={[fillMaxWidth()]}
+            style={{ typography: "titleSmall", textAlign: "center" }}
+          >
+            {notice}
+          </Text>
         ) : null}
         {fields.map((field, index) => (
           <Column
@@ -124,6 +134,15 @@ export function NativeForm({
             </TextButton>
           </Column>
         ))}
+        {linksFooter ? (
+          <Text
+            color={system.secondaryLabel as string}
+            modifiers={[fillMaxWidth()]}
+            style={{ typography: "bodyMedium", textAlign: "center" }}
+          >
+            {linksFooter}
+          </Text>
+        ) : null}
       </Column>
     </NativeHost>
   );

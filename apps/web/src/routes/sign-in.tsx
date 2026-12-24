@@ -182,7 +182,8 @@ function ResumeIncident({ target }: { target: IncidentReturn }) {
     });
   };
   const choices = list && incidentChoices(target, list);
-  const only = choices?.length === 1 ? choices[0]?.id : undefined;
+  // A bookmark without a workspace may predate a membership change, even with one choice.
+  const only = workspaceId && choices?.length === 1 ? choices[0]?.id : undefined;
   useEffect(() => {
     if (only) open(only);
   }, [only, number, why, workspaceId]);

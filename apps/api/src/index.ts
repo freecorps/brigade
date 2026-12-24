@@ -35,7 +35,13 @@ import {
   type InvitationCode,
 } from "./invitations.ts";
 import type { MemberChangeResult } from "./members.ts";
-import { authEngine, emberAuthEngine, emberSessionAuth, onObject } from "./auth-ember.ts";
+import {
+  authEngine,
+  emberAuthEngine,
+  emberSessionAuth,
+  onObject,
+  secureCookies,
+} from "./auth-ember.ts";
 export { authEngine } from "./auth-ember.ts";
 import { emailSender } from "./email.ts";
 import { consumeDeadLetters, consumeEvents, type NotifyEnv } from "./notify.ts";
@@ -209,6 +215,13 @@ export default {
         return json({ error: "not_found" }, 404);
       }
       if (authEngine(env) === "ember") {
+        // LOCAL_VARS is set only by Vite for dev and tests. The request URL is not deployment evidence.
+        if (Reflect.get(env, "SYNC_DEV_ACTOR") !== "1" && !secureCookies(env)) {
+          console.error(
+            JSON.stringify({ message: "Ember Auth requires an HTTPS DASHBOARD_URL origin" }),
+          );
+          return json({ error: "not_configured" }, 503, { "Cache-Control": "no-store" });
+        }
         return (
           (await emberAuth.engine.fetch(request, env as unknown as Record<string, unknown>, ctx)) ??
           json({ error: "not_found" }, 404)

@@ -1,7 +1,8 @@
 # @freecorps/brigade-mobile
 
 The Brigade app for iOS and Android: Expo SDK 58, Expo Router, React Native 0.88 on Hermes. It is bundled by Metro,
-not Vite (RFC 0002). It opens on sign-in (email and password; accounts are created on the dashboard). Signed in, the
+not Vite (RFC 0002). Sign in with email and password or approve a QR sign-in from the dashboard.
+See [installation and compatibility](../../docs/self-hosting/compatibility.md) for the build and relay requirements. Signed in, the
 app is the system's tab bar (Expo Router's `NativeTabs`: UITabBarController on iOS, Material 3's navigation bar on
 Android), each tab with its own stack: **Incidents**, the workspace's live incident list (Brigade Sync, RFC 0004), to
 declare (a form sheet, from the header's + on iOS and a floating action button on Android; a row's severity and status sit under its title) and, with a long press

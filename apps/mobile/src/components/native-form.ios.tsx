@@ -26,7 +26,16 @@ const secondary = foregroundStyle({ type: "hierarchical", style: "secondary" });
  * button and the links as tinted rows. With `brand`, the app's icon and the title head the form. Return moves to the
  * next field, and on the last one submits.
  */
-export function NativeForm({ brand, intro, fields, problem, submit, links = [] }: NativeFormProps) {
+export function NativeForm({
+  brand,
+  intro,
+  notice,
+  fields,
+  problem,
+  submit,
+  links = [],
+  linksFooter,
+}: NativeFormProps) {
   const colors = useTheme();
   const refs = useRef<(TextInputRef | null)[]>([]);
   const heading = brand ? (
@@ -54,6 +63,16 @@ export function NativeForm({ brand, intro, fields, problem, submit, links = [] }
                 <FieldGroup.SectionHeader>
                   <Text>{group.title}</Text>
                 </FieldGroup.SectionHeader>
+              ) : null}
+              {number === 0 && notice ? (
+                <Text
+                  modifiers={[
+                    font({ textStyle: "subheadline", weight: "semibold" }),
+                    fixedSize({ horizontal: false, vertical: true }),
+                  ]}
+                >
+                  {notice}
+                </Text>
               ) : null}
               {group.fields.map(({ field, index }) => (
                 <FormField
@@ -119,6 +138,13 @@ export function NativeForm({ brand, intro, fields, problem, submit, links = [] }
                 </VStack>
               </Button>
             ))}
+            {linksFooter ? (
+              <FieldGroup.SectionFooter>
+                <Text modifiers={[fixedSize({ horizontal: false, vertical: true })]}>
+                  {linksFooter}
+                </Text>
+              </FieldGroup.SectionFooter>
+            ) : null}
           </FieldGroup.Section>
         ) : null}
       </FieldGroup>

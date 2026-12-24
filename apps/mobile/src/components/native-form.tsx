@@ -37,12 +37,15 @@ export type NativeFormProps = {
   title?: string;
   /** What the form is for, above it. */
   intro?: string;
+  /** Important information to read before filling in the fields. */
+  notice?: string;
   fields: NativeField[];
   /** Why the last try failed. */
   problem?: string | null;
   submit?: { label: string; busy?: boolean; onPress: () => void };
   /** Links under the form (Forgot your password?, Create an account). */
   links?: { label: string; note?: string; destructive?: boolean; onPress: () => void }[];
+  linksFooter?: string;
 };
 
 /**
@@ -50,7 +53,16 @@ export type NativeFormProps = {
  * draw those): one section per field with its error or hint under it, the button in its own section and the links
  * as rows. Return moves to the next field, and on the last one submits.
  */
-export function NativeForm({ brand, intro, fields, problem, submit, links = [] }: NativeFormProps) {
+export function NativeForm({
+  brand,
+  intro,
+  notice,
+  fields,
+  problem,
+  submit,
+  links = [],
+  linksFooter,
+}: NativeFormProps) {
   const colors = useTheme();
   const refs = useRef<(TextInputRef | null)[]>([]);
   return (
@@ -67,6 +79,13 @@ export function NativeForm({ brand, intro, fields, problem, submit, links = [] }
           <FieldGroup.Section>
             <ListItem>
               <Text>{intro}</Text>
+            </ListItem>
+          </FieldGroup.Section>
+        ) : null}
+        {notice ? (
+          <FieldGroup.Section>
+            <ListItem>
+              <Text textStyle={{ fontWeight: "600" }}>{notice}</Text>
             </ListItem>
           </FieldGroup.Section>
         ) : null}
@@ -110,6 +129,11 @@ export function NativeForm({ brand, intro, fields, problem, submit, links = [] }
                 </Text>
               </ListItem>
             ))}
+            {linksFooter ? (
+              <FieldGroup.SectionFooter>
+                <Text>{linksFooter}</Text>
+              </FieldGroup.SectionFooter>
+            ) : null}
           </FieldGroup.Section>
         ) : null}
       </FieldGroup>

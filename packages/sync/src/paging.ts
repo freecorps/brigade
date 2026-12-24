@@ -14,6 +14,7 @@ import {
   type EscalationReason,
   type IncidentRow,
   isCallDelivery,
+  isActive,
   type MemberRow,
   type MemberSettingsRow,
   type PageFailure,
@@ -341,4 +342,45 @@ function emailOf(input: WhyInput, misses: readonly WhyMiss[]): WhyEmail | null {
   if (!PAGING_SEVERITIES.has(input.incident.severity)) return null;
   if (!misses.some((miss) => EMAILED.has(miss.reason))) return null;
   return input.email?.unpaged === false ? "off" : "expected";
+}
+
+/**
+ * Observations for the current incident cycle. A device receipt confirms decryption, never a
+ * human opening the notification. The server ACK identifies a member but carries no channel.
+ */
+export function pageEvidence({
+  incident,
+  userId,
+  deliveries,
+  timeline,
+}: Pick<WhyInput, "incident" | "userId" | "deliveries" | "timeline">) {
+  let since = incident.declaredAt;
+  for (const entry of timeline) {
+    if (entry.kind === "status_changed" && !isActive(entry.from) && isActive(entry.to))
+      since = Math.max(since, entry.at);
+  }
+  const ackAt =
+    incident.acknowledgedBy === userId &&
+    incident.acknowledgedAt != null &&
+    incident.acknowledgedAt >= since
+      ? incident.acknowledgedAt
+      : null;
+  let push: number | null = null;
+  let call: number | null = null;
+  let receivedAt: number | null = null;
+  for (const row of deliveries) {
+    if (row.userId !== userId || row.incidentId !== incident.id || row.plannedAt < since) continue;
+    if (isCallDelivery(row)) {
+      if (row.sentAt != null) call = Math.min(call ?? row.sentAt, row.sentAt);
+    } else {
+      if (row.sentAt != null) push = Math.min(push ?? row.sentAt, row.sentAt);
+      if (row.deliveredAt != null)
+        receivedAt = Math.min(receivedAt ?? row.deliveredAt, row.deliveredAt);
+    }
+  }
+  const channel = (sentAt: number | null) => ({
+    sentAt,
+    untilAckMs: sentAt !== null && ackAt !== null && ackAt >= sentAt ? ackAt - sentAt : null,
+  });
+  return { push: channel(push), call: channel(call), receivedAt, ackAt };
 }

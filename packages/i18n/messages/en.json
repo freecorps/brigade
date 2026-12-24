@@ -1778,6 +1778,14 @@
       }
     }
   ],
+  "evidence_push": "Notification sent",
+  "evidence_call": "Call sent",
+  "evidence_received": "Received by phone",
+  "evidence_open": "Opened by responder",
+  "evidence_ack": "Acknowledged by {name}",
+  "evidence_unknown": "Unknown",
+  "evidence_elapsed": "{seconds} s until acknowledgment",
+  "evidence_note": "Times show the earliest recorded sends and receipt for this response cycle. The acknowledgment channel is unknown.",
   "page_why": [
     {
       "declarations": ["input text", "input name", "input time", "input detail"],
@@ -1840,7 +1848,7 @@
         "text=stage_planned": "Planned",
         "text=stage_sent": "Sent by Brigade",
         "text=stage_accepted": "Accepted by Apple or Google",
-        "text=stage_delivered": "Opened on the phone",
+        "text=stage_delivered": "Delivered to phone",
         "text=no_receipt": "No receipt from the phone. Receipts are best effort: the page may still have shown.",
         "text=attempts": "Attempts: {detail}",
         "text=error_not_configured": "Push notifications aren't set up on this server",

@@ -67,7 +67,7 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "stage_planned" | "Planned" |
 * | "stage_sent" | "Sent by Brigade" |
 * | "stage_accepted" | "Accepted by Apple or Google" |
-* | "stage_delivered" | "Opened on the phone" |
+* | "stage_delivered" | "Delivered to phone" |
 * | "no_receipt" | "No receipt from the phone. Receipts are best effort: the page may still have shown." |
 * | "attempts" | "Attempts: {detail}" |
 * | "error_not_configured" | "Push notifications aren't set up on this server" |
@@ -184,7 +184,7 @@ export const page_why = /** @type {((inputs: Page_WhyInputs, options?: { locale?
 		if (i?.text === "stage_planned") return /** @type {LocalizedString} */ (`Planejado`);
 		if (i?.text === "stage_sent") return /** @type {LocalizedString} */ (`Enviado pelo Brigade`);
 		if (i?.text === "stage_accepted") return /** @type {LocalizedString} */ (`Aceito pela Apple ou pelo Google`);
-		if (i?.text === "stage_delivered") return /** @type {LocalizedString} */ (`Aberto no celular`);
+		if (i?.text === "stage_delivered") return /** @type {LocalizedString} */ (`Entregue ao celular`);
 		if (i?.text === "no_receipt") return /** @type {LocalizedString} */ (`O celular não confirmou. A confirmação é feita sem garantia: o acionamento pode ter aparecido mesmo assim.`);
 		if (i?.text === "attempts") return /** @type {LocalizedString} */ (`Tentativas: ${i?.detail}`);
 		if (i?.text === "error_not_configured") return /** @type {LocalizedString} */ (`As notificações não estão configuradas neste servidor`);
@@ -295,7 +295,7 @@ export const page_why = /** @type {((inputs: Page_WhyInputs, options?: { locale?
 		if (i?.text === "stage_planned") return /** @type {LocalizedString} */ (`Planned`);
 		if (i?.text === "stage_sent") return /** @type {LocalizedString} */ (`Sent by Brigade`);
 		if (i?.text === "stage_accepted") return /** @type {LocalizedString} */ (`Accepted by Apple or Google`);
-		if (i?.text === "stage_delivered") return /** @type {LocalizedString} */ (`Opened on the phone`);
+		if (i?.text === "stage_delivered") return /** @type {LocalizedString} */ (`Delivered to phone`);
 		if (i?.text === "no_receipt") return /** @type {LocalizedString} */ (`No receipt from the phone. Receipts are best effort: the page may still have shown.`);
 		if (i?.text === "attempts") return /** @type {LocalizedString} */ (`Attempts: ${i?.detail}`);
 		if (i?.text === "error_not_configured") return /** @type {LocalizedString} */ (`Push notifications aren't set up on this server`);

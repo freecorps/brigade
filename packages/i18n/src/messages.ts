@@ -138,6 +138,14 @@ export declare const escalation_min_severity: ServerMessages["escalation_min_sev
 export declare const escalation_miss: ServerMessages["escalation_miss"];
 export declare const escalation_progress: ServerMessages["escalation_progress"];
 export declare const escalation_text: ServerMessages["escalation_text"];
+export declare const evidence_ack: ServerMessages["evidence_ack"];
+export declare const evidence_call: ServerMessages["evidence_call"];
+export declare const evidence_elapsed: ServerMessages["evidence_elapsed"];
+export declare const evidence_note: ServerMessages["evidence_note"];
+export declare const evidence_open: ServerMessages["evidence_open"];
+export declare const evidence_push: ServerMessages["evidence_push"];
+export declare const evidence_received: ServerMessages["evidence_received"];
+export declare const evidence_unknown: ServerMessages["evidence_unknown"];
 export declare const export_incidents: ServerMessages["export_incidents"];
 export declare const export_text: ServerMessages["export_text"];
 export declare const followup_text: ServerMessages["followup_text"];

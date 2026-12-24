@@ -67,7 +67,7 @@ export type Page_WhyInputs = {
 * | "stage_planned" | "Planned" |
 * | "stage_sent" | "Sent by Brigade" |
 * | "stage_accepted" | "Accepted by Apple or Google" |
-* | "stage_delivered" | "Opened on the phone" |
+* | "stage_delivered" | "Delivered to phone" |
 * | "no_receipt" | "No receipt from the phone. Receipts are best effort: the page may still have shown." |
 * | "attempts" | "Attempts: {detail}" |
 * | "error_not_configured" | "Push notifications aren't set up on this server" |

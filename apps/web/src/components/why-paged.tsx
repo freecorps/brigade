@@ -1,4 +1,4 @@
-import { formatDateTime, m, type Locale } from "@freecorps/brigade-i18n";
+import { formatDateTime, formatNumber, m, type Locale } from "@freecorps/brigade-i18n";
 import { entryTime, formatAge, type People } from "@freecorps/brigade-i18n/incident";
 import type {
   DeliveryRow,
@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { useId, useState } from "react";
 import {
+  pageEvidence,
   whyPaged,
   type WhyCall,
   type WhyDelivery,
@@ -314,6 +315,7 @@ export function WhyPagedView({
         </p>
       </header>
 
+      <Evidence data={data} userId={userId} name={name} locale={locale} timeZone={timeZone} />
       <ol className="flex flex-col gap-4">
         <Step icon={UserRoundIcon}>{memberText(why.member.status, name)}</Step>
         <Step icon={CircleDotIcon}>{ruleText(why.rule)}</Step>
@@ -561,7 +563,9 @@ function DeliveryItem({
                 at(when)
               ) : (
                 <span className={cn("shrink-0", stopped && TONE.warn)}>
-                  {whyText(stopped ? "stage_stopped" : "stage_none")}
+                  {one === "delivered" && row.acceptedAt !== null
+                    ? m.evidence_unknown()
+                    : whyText(stopped ? "stage_stopped" : "stage_none")}
                 </span>
               )}
             </li>
@@ -583,5 +587,53 @@ function DeliveryItem({
         </p>
       ) : null}
     </li>
+  );
+}
+
+function Evidence({
+  data,
+  userId,
+  name,
+  locale,
+  timeZone,
+}: {
+  data: PagingData;
+  userId: string;
+  name: string;
+  locale: Locale;
+  timeZone: string;
+}) {
+  const evidence = pageEvidence({ ...data, userId });
+  const observations = [
+    { label: m.evidence_push(), ...evidence.push },
+    { label: m.evidence_call(), ...evidence.call },
+    { label: m.evidence_received(), sentAt: evidence.receivedAt, untilAckMs: null },
+    { label: m.evidence_open(), sentAt: null, untilAckMs: null },
+    { label: m.evidence_ack({ name }), sentAt: evidence.ackAt, untilAckMs: null },
+  ];
+  return (
+    <section className="rounded-md border px-4 py-2 text-sm [overflow-wrap:anywhere]">
+      <dl className="divide-y">
+        {observations.map(({ label, sentAt, untilAckMs }) => (
+          <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-2" key={label}>
+            <dt className="font-medium">{label}</dt>
+            <dd className="text-muted-foreground tabular-nums">
+              {sentAt === null
+                ? m.evidence_unknown()
+                : formatDateTime(sentAt, locale, timeZone, {
+                    dateStyle: "medium",
+                    timeStyle: "medium",
+                  })}
+              {untilAckMs !== null ? (
+                <div>
+                  {m.evidence_elapsed({ seconds: formatNumber(untilAckMs / 1000, locale) })}
+                </div>
+              ) : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="border-t py-2 text-xs text-muted-foreground">{m.evidence_note()}</p>
+    </section>
   );
 }

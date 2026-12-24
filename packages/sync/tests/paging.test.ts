@@ -10,7 +10,7 @@ import type {
   TimelineEntry,
   TimelineRow,
 } from "@freecorps/brigade-schema";
-import { PAGE_STUCK_MS, whyPaged, type WhyInput } from "../src/paging.ts";
+import { PAGE_STUCK_MS, pageEvidence, whyPaged, type WhyInput } from "../src/paging.ts";
 
 const T = Date.UTC(2026, 9, 26, 3, 0, 0);
 const INC = "inc_01JBAAAAAAAAAAAAAAAAAAAAAA";
@@ -415,5 +415,50 @@ describe("whyPaged", () => {
     const settings = [{ id: "usr_bia", calls: "never" as const, updatedAt: T }];
     expect(whyPaged(input({ settings })).calls).toBe("never");
     expect(whyPaged(input({ settings, userId: "usr_caio" })).calls).toBe("sev1_sev2");
+  });
+});
+
+describe("per-recipient evidence", () => {
+  const ack = incident({ acknowledgedBy: "usr_bia", acknowledgedAt: T + 2000 });
+  test("ACK is independent of receipts and a call can arrive after the ACK", () => {
+    const recorded = pageEvidence(
+      input({
+        incident: ack,
+        deliveries: [delivery(), delivery({ kind: "call", sentAt: T + 3000 })],
+      }),
+    );
+    expect(recorded).toEqual({
+      push: { sentAt: T + 200, untilAckMs: 1800 },
+      call: { sentAt: T + 3000, untilAckMs: null },
+      receivedAt: null,
+      ackAt: T + 2000,
+    });
+  });
+  test("duplicates and late receipts from multiple devices preserve the earliest observation", () => {
+    const first = delivery({ deliveredAt: T + 800 });
+    const rows = [
+      delivery({ deviceId: "another", sentAt: T + 500, deliveredAt: T + 3100 }),
+      first,
+      first,
+      delivery({ kind: "call", sentAt: T + 600 }),
+      delivery({ userId: "usr_ana", deliveredAt: T + 1 }),
+    ];
+    const observed = pageEvidence(input({ incident: ack, deliveries: rows }));
+    expect(observed).toEqual(pageEvidence(input({ incident: ack, deliveries: rows.reverse() })));
+    expect(observed.receivedAt).toBe(T + 800);
+    expect(observed.call.untilAckMs).toBe(1400);
+    expect(
+      pageEvidence(input({ incident: ack, userId: "usr_ana", deliveries: rows })).ackAt,
+    ).toBeNull();
+  });
+  test("a receipt cannot stop the run and a reopened incident drops the old evidence", () => {
+    const data = input({ deliveries: [delivery({ deliveredAt: T + 800 })] });
+    expect(pageEvidence(data).ackAt).toBeNull();
+    expect(data.incident.escalation?.status).toBe("running");
+    const reopened = entry({ kind: "status_changed", from: "resolved", to: "triage" });
+    expect(pageEvidence({ ...data, timeline: [reopened] })).toMatchObject({
+      receivedAt: null,
+      push: { sentAt: null },
+    });
   });
 });

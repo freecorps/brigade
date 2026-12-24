@@ -163,6 +163,14 @@ export function coverArgs(scheduleId: string, userId: string, now: number, hours
   return { scheduleId, userId, start, end: start + hours * HOUR };
 }
 
+/** A name and even a time zone can be shared by multiple schedules. */
+export function coverageLabel(row: ScheduleRow, schedules: readonly ScheduleNow[]) {
+  const duplicate = schedules.some(
+    ({ schedule }) => schedule.id !== row.id && schedule.name === row.name,
+  );
+  return duplicate ? `${row.name} · ${row.timeZone} · ${row.id}` : row.name;
+}
+
 /** Absolute instants keep repeated hours distinct. The start choices use the same elapsed hours as Cover now. */
 export function coverageTimes(after: number) {
   const minute = Math.floor(after / MINUTE) * MINUTE;

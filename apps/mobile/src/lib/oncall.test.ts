@@ -2,6 +2,7 @@ import { nextHandoffs } from "@freecorps/brigade-schema";
 import type { OverrideRow, ScheduleLayer, ScheduleRow } from "@freecorps/brigade-schema";
 import { expect, test } from "vite-plus/test";
 import {
+  coverageLabel,
   coverageTimes,
   coverageRefusal,
   coverArgs,
@@ -242,6 +243,16 @@ test("covering a schedule starts now on a whole minute and ends hours later", ()
     start: NOW,
     end: NOW + 12 * HOUR,
   });
+});
+
+test("coverage distinguishes schedules sharing a name and time zone", () => {
+  const first = schedule();
+  const second = schedule({ id: "sch_01JB0000000000000000000002" });
+  const other = schedule({ id: "sch_01JB0000000000000000000003", name: "Support" });
+  const { schedules } = onCallView([first, second, other], [], ME, NOW);
+  expect(coverageLabel(first, schedules)).toContain(first.id);
+  expect(coverageLabel(second, schedules)).toContain(second.id);
+  expect(coverageLabel(other, schedules)).toBe("Support");
 });
 
 test("future coverage crosses midnight and both New York clock changes in elapsed hours", () => {

@@ -33,6 +33,7 @@ import { useOtherWorkspaces } from "@/components/widget";
 import {
   COVER_HOURS,
   coverArgs,
+  coverageLabel,
   coverageTimes,
   coverageRefusal,
   queriesStatus,
@@ -120,7 +121,10 @@ export function OnCall() {
   const planCoverage = () =>
     choose(
       m.coverage_plan(),
-      view.schedules.map(({ schedule }) => ({ value: schedule.id, label: schedule.name })),
+      view.schedules.map(({ schedule }) => ({
+        value: schedule.id,
+        label: coverageLabel(schedule, view.schedules),
+      })),
       (scheduleId) => {
         const start = coverageTimes(Date.now())[0]!;
         setPlan({ scheduleId, start, end: coverageTimes(start)[1]! });
@@ -154,7 +158,9 @@ export function OnCall() {
       return;
     }
     setPlan(null);
-    void addOverride({ id: client.newId("ovr"), userId, ...plan }).then(report(planned.name));
+    void addOverride({ id: client.newId("ovr"), userId, ...plan }).then(
+      report(coverageLabel(planned, view.schedules)),
+    );
   };
   const remove = (row: OverrideRow, schedule: ScheduleRow) =>
     Alert.alert(mine("remove_mine", { name: schedule.name }), undefined, [
@@ -301,7 +307,9 @@ export function OnCall() {
             <FieldGroup.Section title={m.coverage_plan()}>
               <ListItem onPress={planCoverage}>
                 <Text textStyle={{ color: colors.primary }}>
-                  {planned?.name ?? m.oncall_action({ action: "add_override" })}
+                  {planned
+                    ? coverageLabel(planned, view.schedules)
+                    : m.oncall_action({ action: "add_override" })}
                 </Text>
               </ListItem>
               {plan && planned ? (

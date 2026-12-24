@@ -1,6 +1,45 @@
 // Password reset for the dashboard (RFC 0002 "Auth"): asking for the email (`/forgot-password`) and setting the new
-// password with its link (`/reset-password`), against Better Auth's routes on the same origin. Pure, so
-// test/password-reset.test.tsx checks every answer.
+// password with its link (`/reset-password`), against Better Auth's routes on the same origin.
+import { isInvitationId } from "./invitations";
+import { getStorage } from "./storage";
+
+// The mail link can open a new tab. Keep one optional invitation on this origin for
+// the lifetime of a reset link. Never persist the email, reset token or password.
+const INVITATION_KEY = "brigade-reset-invitation";
+const RESET_LIFETIME = 60 * 60 * 1000;
+
+export function rememberInvitation(invitation?: string) {
+  try {
+    const storage = getStorage();
+    if (isInvitationId(invitation)) {
+      storage?.setItem(
+        INVITATION_KEY,
+        JSON.stringify({ invitation, expires: Date.now() + RESET_LIFETIME }),
+      );
+    } else storage?.removeItem(INVITATION_KEY);
+  } catch {
+    // With storage blocked, the original invitation email is still usable.
+  }
+}
+
+export function recoveryInvitation(): string | undefined {
+  try {
+    const storage = getStorage();
+    const raw = storage?.getItem(INVITATION_KEY);
+    if (!raw) return;
+    const { invitation, expires } = JSON.parse(raw);
+    const now = Date.now();
+    const valid =
+      isInvitationId(invitation) &&
+      Number.isSafeInteger(expires) &&
+      expires > now &&
+      expires <= now + RESET_LIFETIME;
+    if (!valid) storage?.removeItem(INVITATION_KEY);
+    if (valid) return invitation;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * What asking for a reset email came to. `sent` is the answer for any address, with an account or not: the server

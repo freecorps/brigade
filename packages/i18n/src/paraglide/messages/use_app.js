@@ -20,7 +20,10 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "own_no_link" | "Ask an owner or admin where to get it." |
 * | "failed" | "Couldn't check which app pages you here. Try again in a minute." |
 * | "install_title" | "Which app to install" |
-* | "page_description" | "Brigade on your phone: install the app, then sign it in as you with a QR code from this page." |
+* | "page_description" | "On this phone, open the app. On another device, show a sign-in QR code for your phone to scan." |
+* | "open" | "Open in Brigade" |
+* | "confirm" | "Confirm this address in the app, then sign in. If the app doesn’t open, enter the address there manually." |
+* | "joined" | "Invitation accepted on this server" |
 * | "link_description" | "Install the Brigade app and sign it in with a QR code, with no password typed on the phone." |
 * | "link_open" | "Set up the app" |
 * | * | "Use the app" |
@@ -42,7 +45,10 @@ export const use_app = /** @type {((inputs: Use_AppInputs, options?: { locale?: 
 		if (i?.part === "own_no_link") return /** @type {LocalizedString} */ (`Pergunte a um owner ou admin onde baixá-lo.`);
 		if (i?.part === "failed") return /** @type {LocalizedString} */ (`Não foi possível verificar qual app aciona você aqui. Tente de novo em um minuto.`);
 		if (i?.part === "install_title") return /** @type {LocalizedString} */ (`Qual app instalar`);
-		if (i?.part === "page_description") return /** @type {LocalizedString} */ (`O Brigade no seu celular: instale o app e entre nele como você com um QR code desta página.`);
+		if (i?.part === "page_description") return /** @type {LocalizedString} */ (`Neste celular, abra o app. Em outro aparelho, gere um QR code para ler com o celular.`);
+		if (i?.part === "open") return /** @type {LocalizedString} */ (`Abrir no Brigade`);
+		if (i?.part === "confirm") return /** @type {LocalizedString} */ (`Confirme o endereço no app e entre. Se o app não abrir, digite o endereço nele.`);
+		if (i?.part === "joined") return /** @type {LocalizedString} */ (`Convite aceito neste servidor`);
 		if (i?.part === "link_description") return /** @type {LocalizedString} */ (`Instale o app do Brigade e entre nele com um QR code, sem digitar senha no celular.`);
 		if (i?.part === "link_open") return /** @type {LocalizedString} */ (`Configurar o app`);
 		return /** @type {LocalizedString} */ (`Use o app`)
@@ -58,7 +64,10 @@ export const use_app = /** @type {((inputs: Use_AppInputs, options?: { locale?: 
 		if (i?.part === "own_no_link") return /** @type {LocalizedString} */ (`Ask an owner or admin where to get it.`);
 		if (i?.part === "failed") return /** @type {LocalizedString} */ (`Couldn't check which app pages you here. Try again in a minute.`);
 		if (i?.part === "install_title") return /** @type {LocalizedString} */ (`Which app to install`);
-		if (i?.part === "page_description") return /** @type {LocalizedString} */ (`Brigade on your phone: install the app, then sign it in as you with a QR code from this page.`);
+		if (i?.part === "page_description") return /** @type {LocalizedString} */ (`On this phone, open the app. On another device, show a sign-in QR code for your phone to scan.`);
+		if (i?.part === "open") return /** @type {LocalizedString} */ (`Open in Brigade`);
+		if (i?.part === "confirm") return /** @type {LocalizedString} */ (`Confirm this address in the app, then sign in. If the app doesn’t open, enter the address there manually.`);
+		if (i?.part === "joined") return /** @type {LocalizedString} */ (`Invitation accepted on this server`);
 		if (i?.part === "link_description") return /** @type {LocalizedString} */ (`Install the Brigade app and sign it in with a QR code, with no password typed on the phone.`);
 		if (i?.part === "link_open") return /** @type {LocalizedString} */ (`Set up the app`);
 		return /** @type {LocalizedString} */ (`Use the app`)

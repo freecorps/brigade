@@ -1,18 +1,26 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { m } from "@freecorps/brigade-i18n";
+import { createFileRoute, useLocation } from "@tanstack/react-router";
 import { Page } from "@/components/app-shell";
 import { OpenFollowUpsCard } from "@/components/follow-ups-card";
+import { OpenInApp } from "@/components/open-in-app";
 import { IncidentsCard } from "@/components/incidents-card";
 import { CoverStrip, OnCallNowCard } from "@/components/oncall-cover";
 import { AlertsDay, MonitorsGlance, PulseStrip } from "@/components/overview-pulse";
 import { OnCallGapsNotice } from "@/components/oncall-gaps";
 import { PagingHealthNotice } from "@/components/paging-health";
 import { usePreferences } from "@/components/preferences";
-import { RequireWorkspace } from "@/components/session";
+import { RequireWorkspace, useMember } from "@/components/session";
 import { TakeoverNotice } from "@/components/takeover-notice";
 import { VerifyNotice } from "@/components/verify-notice";
 import { authClient } from "@/lib/auth";
 import { sectionLabel } from "@/lib/navigation";
 import { usePageTitle } from "@/lib/page-title";
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    joinedWorkspace?: string;
+  }
+}
 
 export const Route = createFileRoute("/")({
   component: Dashboard,
@@ -41,9 +49,17 @@ function Overview() {
   usePageTitle(sectionLabel("overview"));
   const session = authClient.useSession();
   const user = session.data?.user;
+  const { workspaceId } = useMember();
+  const joined = useLocation({ select: (location) => location.state.joinedWorkspace });
   return (
     <Page>
       <PagingHealthNotice />
+      {joined === workspaceId ? (
+        <section className="flex flex-col gap-2 rounded-xl border bg-card p-4">
+          <h2 className="font-semibold">{m.use_app({ part: "joined" })}</h2>
+          <OpenInApp />
+        </section>
+      ) : null}
       {user ? <VerifyNotice email={user.email} verified={user.emailVerified} /> : null}
       {user ? <TakeoverNotice key={user.id} /> : null}
       <OnCallGapsNotice />

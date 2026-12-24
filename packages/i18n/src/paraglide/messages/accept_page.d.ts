@@ -33,7 +33,7 @@ export type Accept_PageInputs = {
 * | "expired_title" | "This invitation has expired" |
 * | "expired_body" | "Ask whoever invited you to send it again." |
 * | "gone_title" | "This invitation is no longer available" |
-* | "gone_body" | "It was already accepted, declined or revoked." |
+* | "gone_body" | "It was already accepted, declined or revoked. Open your dashboard or ask the person who invited you for a new link." |
 * | "not_found_title" | "Invitation not found" |
 * | "not_found_body" | "Check that you opened the whole link from the email." |
 * | "member_title" | "You're already in {workspace}" |

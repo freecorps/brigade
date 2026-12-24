@@ -8,6 +8,8 @@ export type Reset_PageInputs = {
 /**
 * | part | output |
 * | --- | --- |
+* | "continue_invitation" | "Sign in to continue your invitation" |
+* | "reopen" | "Joining a team? Reopen the invitation in your email." |
 * | "forgot_link" | "Forgot your password?" |
 * | "forgot_page_title" | "Forgot password" |
 * | "forgot_title" | "Reset your password" |

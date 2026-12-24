@@ -24,6 +24,8 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "current_server" | "Current server" |
 * | "enter_address" | "Enter a server address" |
 * | "scan_again" | "Scan a new code" |
+* | "browser" | "Opens in your browser. Return here with your new password." |
+* | "browser_failed" | "Couldn’t open the browser. Go to {host}/forgot-password, then return here." |
 * | "invite_hint" | "Already invited? Open the link in your email and accept the invitation on the dashboard." |
 * | "invalid" | "Enter the address of a Brigade dashboard, like brigade.example.com." |
 * | "insecure" | "Brigade only connects over HTTPS. Check that the address starts with https://." |
@@ -122,6 +124,8 @@ export const mobile_instances = /** @type {((inputs: Mobile_InstancesInputs, opt
 		if (i?.part === "current_server") return /** @type {LocalizedString} */ (`Servidor atual`);
 		if (i?.part === "enter_address") return /** @type {LocalizedString} */ (`Digitar o endereço do servidor`);
 		if (i?.part === "scan_again") return /** @type {LocalizedString} */ (`Ler um novo código`);
+		if (i?.part === "browser") return /** @type {LocalizedString} */ (`Abre no navegador. Volte aqui com a nova senha.`);
+		if (i?.part === "browser_failed") return /** @type {LocalizedString} */ (`Não foi possível abrir o navegador. Acesse ${i?.host}/forgot-password e volte aqui.`);
 		if (i?.part === "invite_hint") return /** @type {LocalizedString} */ (`Já recebeu um convite? Abra o link no seu e-mail e aceite o convite no painel.`);
 		if (i?.part === "invalid") return /** @type {LocalizedString} */ (`Digite o endereço de um painel do Brigade, como brigade.example.com.`);
 		if (i?.part === "insecure") return /** @type {LocalizedString} */ (`O Brigade só se conecta por HTTPS. Confira se o endereço começa com https://.`);
@@ -214,6 +218,8 @@ export const mobile_instances = /** @type {((inputs: Mobile_InstancesInputs, opt
 		if (i?.part === "current_server") return /** @type {LocalizedString} */ (`Current server`);
 		if (i?.part === "enter_address") return /** @type {LocalizedString} */ (`Enter a server address`);
 		if (i?.part === "scan_again") return /** @type {LocalizedString} */ (`Scan a new code`);
+		if (i?.part === "browser") return /** @type {LocalizedString} */ (`Opens in your browser. Return here with your new password.`);
+		if (i?.part === "browser_failed") return /** @type {LocalizedString} */ (`Couldn’t open the browser. Go to ${i?.host}/forgot-password, then return here.`);
 		if (i?.part === "invite_hint") return /** @type {LocalizedString} */ (`Already invited? Open the link in your email and accept the invitation on the dashboard.`);
 		if (i?.part === "invalid") return /** @type {LocalizedString} */ (`Enter the address of a Brigade dashboard, like brigade.example.com.`);
 		if (i?.part === "insecure") return /** @type {LocalizedString} */ (`Brigade only connects over HTTPS. Check that the address starts with https://.`);

@@ -10,6 +10,8 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 /**
 * | part | output |
 * | --- | --- |
+* | "continue_invitation" | "Sign in to continue your invitation" |
+* | "reopen" | "Joining a team? Reopen the invitation in your email." |
 * | "forgot_link" | "Forgot your password?" |
 * | "forgot_page_title" | "Forgot password" |
 * | "forgot_title" | "Reset your password" |
@@ -45,6 +47,8 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 export const reset_page = /** @type {((inputs: Reset_PageInputs, options?: { locale?: "en" | "pt-BR" }) => LocalizedString) & import('../runtime.js').MessageMetadata<Reset_PageInputs, { locale?: "en" | "pt-BR" }, {}>} */ ((i, options = {}) => {
 	const locale = experimentalStaticLocale ?? options.locale ?? getLocale()
 	if (locale === "pt-BR") {
+		if (i?.part === "continue_invitation") return /** @type {LocalizedString} */ (`Entrar para continuar o convite`);
+		if (i?.part === "reopen") return /** @type {LocalizedString} */ (`Recebeu um convite? Abra de novo o link no e-mail.`);
 		if (i?.part === "forgot_link") return /** @type {LocalizedString} */ (`Esqueceu a senha?`);
 		if (i?.part === "forgot_page_title") return /** @type {LocalizedString} */ (`Esqueci a senha`);
 		if (i?.part === "forgot_title") return /** @type {LocalizedString} */ (`Redefinir sua senha`);
@@ -74,6 +78,8 @@ export const reset_page = /** @type {((inputs: Reset_PageInputs, options?: { loc
 		return /** @type {LocalizedString} */ (`Redefinir sua senha`)
 	}
 	{
+		if (i?.part === "continue_invitation") return /** @type {LocalizedString} */ (`Sign in to continue your invitation`);
+		if (i?.part === "reopen") return /** @type {LocalizedString} */ (`Joining a team? Reopen the invitation in your email.`);
 		if (i?.part === "forgot_link") return /** @type {LocalizedString} */ (`Forgot your password?`);
 		if (i?.part === "forgot_page_title") return /** @type {LocalizedString} */ (`Forgot password`);
 		if (i?.part === "forgot_title") return /** @type {LocalizedString} */ (`Reset your password`);

@@ -37,6 +37,7 @@ import {
 } from "@freecorps/brigade-schema";
 import {
   callIdOf,
+  testPush,
   consumeDeadLetters,
   consumeEvents,
   MAX_PAGE_ATTEMPTS,
@@ -3294,5 +3295,32 @@ describe("a page the Queue does not bring", () => {
     const events = await ws.events(incident);
     const paging = events.filter((event) => asksForPage(event)).map((event) => event.id);
     expect(rows.map((row) => row.event_id).sort()).toEqual(paging.sort());
+  });
+});
+
+test("a phone test requires a receipt destination", async () => {
+  const phone = {
+    deviceId: "phone",
+    userId: "member",
+    platform: "android",
+    environment: "production",
+    publicKey: toBase64url((await generateRecipient()).publicKey),
+    pushToken: "test",
+    voipToken: null,
+    receipt: "test.proof",
+  } as const;
+  const send = async () => {
+    throw new Error("unexpected send");
+  };
+  const content = { title: "Test", body: "Test" };
+  const relay = {
+    ...env,
+    RELAY_URL: "https://relay.example",
+    RELAY_SEND_TOKEN: "fixture",
+    DASHBOARD_URL: undefined,
+  };
+  expect(await testPush(relay, send, "workspace", phone, content)).toMatchObject({
+    ok: false,
+    reason: "not_configured",
   });
 });

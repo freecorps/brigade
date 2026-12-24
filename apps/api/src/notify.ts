@@ -9,6 +9,7 @@
 
 import {
   parseOrigin,
+  parseReceipt,
   sealPush,
   sealPushV2,
   type PushContent,
@@ -1080,18 +1081,14 @@ export async function testPush(
   target: PageTarget,
   test: PushContent,
 ) {
+  const receipts = receiptUrl(env.DASHBOARD_URL);
+  if (!parseReceipt({ url: receipts, token: target.receipt })) {
+    return { ok: false, reason: "not_configured" } as const;
+  }
   const routes = await relayRoutes(env, send);
   const origin = env.DASHBOARD_URL ? parseOrigin(env.DASHBOARD_URL) : undefined;
   const plan = { urgency: "high" as const, test, id: "brigade-test" };
-  const sent = await pushOne(
-    workspace,
-    plan,
-    target,
-    routes,
-    origin,
-    receiptUrl(env.DASHBOARD_URL),
-    undefined,
-  );
+  const sent = await pushOne(workspace, plan, target, routes, origin, receipts, undefined);
   return sent.outcome;
 }
 

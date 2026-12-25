@@ -286,6 +286,37 @@ describe("uptime", () => {
     expect(bar.percent).toBe(96.99);
   });
 
+  test("UTC coverage excludes completed pauses and annotates overlapping maintenance once", () => {
+    const midnight = Date.parse("2026-10-26T21:00:00-03:00");
+    const start = midnight - 2 * HOUR;
+    const one = {
+      ...monitor(start),
+      pauses: [[midnight - HOUR, midnight + HOUR] as [number, number]],
+      pauseHistoryFrom: midnight,
+    };
+    const windows = [
+      { startsAt: start, endsAt: midnight },
+      { startsAt: start + HOUR / 2, endsAt: midnight },
+    ];
+    const alerts = [
+      { monitorId: one.id, firedAt: start, resolvedAt: midnight + HOUR },
+      { monitorId: one.id, firedAt: midnight + HOUR, resolvedAt: midnight + 1.5 * HOUR },
+    ];
+    const now = midnight + 2 * HOUR;
+    const bar = uptime([one.id], [one], alerts, now, windows);
+    expect(bar.days.at(-2)).toMatchObject({
+      date: "2026-10-26",
+      state: "down",
+      maintenance: true,
+      incomplete: true,
+      down: 60,
+    });
+    expect(bar.days.at(-1)).toEqual({ date: "2026-10-27", state: "degraded", down: 30 });
+    expect(bar.percent).toBe(25); // 30 available minutes of 120 watched.
+    const other = { ...monitor(start), id: "other" };
+    expect(uptime([one.id, other.id], [one, other], alerts, now, windows).percent).toBe(62.5);
+  });
+
   test("overlapping alerts count once; a firing alert counts until now; nothing watched is null", () => {
     const watched = monitor(T - DAY);
     const other = monitor(T - DAY);

@@ -927,6 +927,7 @@ export function dropPolicyFromMonitors(
 }
 
 const fresh = (ctx: MutationContext) => ({
+  pauseHistoryFrom: ctx.now,
   paused: false,
   pausedBy: null,
   pausedAt: null,
@@ -1317,9 +1318,19 @@ export const setMonitorPaused = defineMutation({
     if (monitor.paused === args.paused) {
       return fail("conflict", args.paused ? "Already paused" : "Not paused");
     }
+    // Keep a bounded history even if an operator toggles a monitor rapidly. Advance the
+    // coverage boundary whenever the cap evicts a pause still inside the bar.
+    const pauses = (monitor.pauses ?? []).filter(([, end]) => end > ctx.now - 90 * 86_400_000);
+    let pauseHistoryFrom = monitor.pauseHistoryFrom ?? monitor.pausedAt ?? ctx.now;
+    if (!args.paused && monitor.pausedAt !== null && monitor.pausedAt < ctx.now) {
+      pauses.push([monitor.pausedAt, ctx.now]);
+      if (pauses.length > 256) pauseHistoryFrom = pauses.shift()![1];
+    }
     const resolved = args.paused ? resolveAlert(store, monitor, "paused", ctx) : [];
     store.update("monitors", args.id, {
       paused: args.paused,
+      pauses,
+      pauseHistoryFrom,
       pausedBy: args.paused ? ctx.actor.id : null,
       pausedAt: args.paused ? ctx.now : null,
       ...restart(ctx),
@@ -1594,7 +1605,12 @@ export const reportMonitorCheck = defineMutation({
     const history = [...(monitor.history ?? []), sample]
       .sort((a, b) => a.at - b.at)
       .slice(-MONITOR_HISTORY);
-    const patch: Partial<Omit<MonitorRow, "id">> = { checks, history, updatedAt: ctx.now };
+    const patch: Partial<Omit<MonitorRow, "id">> = {
+      checks,
+      history,
+      pauseHistoryFrom: monitor.pauseHistoryFrom ?? ctx.now,
+      updatedAt: ctx.now,
+    };
     const moved = moveTo(store, monitor, monitorStatus(monitor, checks, ctx.now), open, ctx, patch);
     if ("failed" in moved) return moved.failed;
     store.update("monitors", id, patch);

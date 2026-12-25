@@ -300,6 +300,9 @@ ${[...COMPONENT_STATUSES, "maintenance"].map((s) => `.group>summary .c-${s} .dot
 .bars .u-degraded{background:var(--u-degraded)}
 .bars .u-down{background:var(--u-down)}
 .bars .u-none{background:var(--border)}
+.bars .planned{box-shadow:inset 0 -5px var(--c-maintenance-fg)}
+.uptime .legend{font-size:.75rem;line-height:1.5;color:var(--muted);margin-top:.5rem}
+.legend summary{cursor:pointer}
 .bars span::after{content:attr(data-tip);box-sizing:border-box;position:absolute;bottom:calc(100% + .5rem);left:calc(var(--f) * 100%);width:max-content;max-width:calc(100vw - 4rem - 2px);max-width:100cqw;transform:translate(calc(var(--f) * -100%),.25rem);opacity:0;pointer-events:none;z-index:1;overflow-wrap:anywhere;font-size:.75rem;font-weight:500;line-height:1.4;padding:.25rem .5rem;border-radius:.375rem;background:var(--fg);color:var(--bg);transition:opacity 120ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
 @media (hover:hover) and (pointer:fine){.bars:hover span{opacity:.45}.bars span:hover{opacity:1;filter:brightness(1.12)}.bars span:hover::after{opacity:1;transform:translate(calc(var(--f) * -100%),0)}}
 .bars:has(.tip) span{opacity:.45}.bars span.tip{opacity:1}.bars span.tip::after{opacity:1;transform:translate(calc(var(--f) * -100%),0)}
@@ -445,17 +448,26 @@ function uptimeBar(locale: Locale, component: SnapshotComponent): string {
             uptime.percent,
           ),
         });
-  const bad = uptime.days.filter((one) => one.state === "degraded" || one.state === "down");
-  const label = [
-    `${component.name}: ${percent}`,
-    ...bad.map((one) => describe(one.state, one.date, one.down)),
-  ].join(". ");
+  const annotated = (one: (typeof uptime.days)[number]) =>
+    [
+      describe(one.state, one.date, one.down),
+      one.maintenance && sayUptime(locale, "planned"),
+      one.incomplete && sayUptime(locale, "incomplete"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const bad = uptime.days.filter(
+    (one) => one.state === "degraded" || one.state === "down" || one.maintenance,
+  );
+  const legacy = uptime.days.some((one) => one.incomplete);
+
+  const label = [`${component.name}: ${percent}`, ...bad.map(annotated)].join(". ");
   // Each day rises in turn (its index sets the delay) and names itself on hover; the role="img" label above is what
   // a screen reader hears, so the days stay out of the accessibility tree.
   const bars = uptime.days
     .map(
       (one, index) =>
-        `<span class="u-${one.state}" style="--i:${index}" data-tip="${escape(describe(one.state, one.date, one.down))}"></span>`,
+        `<span class="u-${one.state}${one.maintenance ? " planned" : ""}" style="--i:${index}" data-tip="${escape(annotated(one))}"></span>`,
     )
     .join("");
   const share =
@@ -467,7 +479,7 @@ function uptimeBar(locale: Locale, component: SnapshotComponent): string {
           ),
         });
   // Phones show the last 30 days (the CSS hides the rest), so the scale's start says so.
-  return `<div class="uptime"><div class="bars" role="img" aria-label="${escape(label)}">${bars}</div><p class="scale" aria-hidden="true"><span class="from"><span class="long">${escape(sayUptime(locale, "start"))}</span><span class="short">${escape(sayUptime(locale, "start_short"))}</span></span><span class="pct">${escape(share)}</span><span class="to">${escape(sayUptime(locale, "end"))}</span></p></div>`;
+  return `<div class="uptime"><div class="bars" role="img" aria-label="${escape(label)}">${bars}</div><p class="scale" aria-hidden="true"><span class="from"><span class="long">${escape(sayUptime(locale, "start"))}</span><span class="short">${escape(sayUptime(locale, "start_short"))}</span></span><span class="pct">${escape(share)}</span><span class="to">${escape(sayUptime(locale, "end"))}</span></p><details class="legend"><summary>${escape(sayUptime(locale, "legend"))}</summary>${escape(sayUptime(locale, "calculation"))}</details>${legacy ? '<p class="legend">' + escape(sayUptime(locale, "legacy")) + "</p>" : ""}</div>`;
 }
 
 function maintenanceWindow(

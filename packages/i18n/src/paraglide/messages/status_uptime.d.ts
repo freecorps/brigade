@@ -12,6 +12,11 @@ export type Status_UptimeInputs = {
 * | --- | --- |
 * | "summary" | "{percent}% uptime in the last 90 days" |
 * | "no_data" | "No uptime data yet" |
+* | "legend" | "90-day calculation (UTC) · Gray means no coverage, green means up. Amber indicates degradation (under 1 h down), red an outage (at least 1 h). Blue marks mai..." |
+* | "calculation" | "Only firing alerts count against monitored time. Pauses remove coverage. Maintenance and manual impact do not change the calculation." |
+* | "legacy" | "Older days may include unrecorded pauses." |
+* | "planned" | "Maintenance" |
+* | "incomplete" | "Incomplete pause history" |
 * | "day_up" | "{date}: no downtime" |
 * | "day_degraded" | "{date}: {minutes} min of downtime" |
 * | "day_down" | "{date}: down for {minutes} min" |

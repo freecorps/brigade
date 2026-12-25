@@ -970,7 +970,9 @@ describe("the snapshot", () => {
       t.withShard((shard) =>
         touchesStatusPage([{ table: "monitors", id, before, after }], shard.store),
       );
-    // Linked but not followed: a flip only matters through its alert.
+    // A pause changes the uptime denominator even on a component with manual status.
+    expect(await touches(followed, row(followed, "up"), row(followed, "up", true))).toBe(true);
+    expect(await touches(followed, row(followed, "up", true), row(followed, "up"))).toBe(true);
     expect(await touches(followed, row(followed, "up"), row(followed, "down"))).toBe(false);
     await t.run(
       "statusComponent.update",

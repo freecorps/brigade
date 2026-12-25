@@ -491,6 +491,7 @@ describe("managing monitors", () => {
       pausedBy: null,
       pausedAt: null,
       restartedAt: T + 900,
+      pauses: [[T + 500, T + 900]],
     });
     const remove = { id: args.id };
     expect(types(runMutation(mutations, "monitor.delete", remove, db, as("admin")))).toEqual([

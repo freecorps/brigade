@@ -428,7 +428,13 @@ reader skips fields it does not check, so they need no new version ("Feeds").
   before the first linked monitor existed. The percentage is the watched time that was up, two decimals, rounded down
   so 99.999 never shows 100. Monitors keep no history of their checks, which is why alerts are the source. A
   monitor paused now has watched nothing since its pause: those days are `none` unless another linked monitor
-  watched, and downtime counts only while one did. Earlier pauses are not kept, so they count as up (Q23).
+  watched. Each alert counts only inside its own monitor's coverage. From rollout, the monitor keeps
+  completed pauses for 90 days (up to 256). New monitors have complete pause history from creation. For
+  existing monitors the first report or pause transition establishes a boundary. Days before it or before
+  an evicted interval ends are estimates and marked incomplete. Missing historical pauses can inflate uptime.
+  Maintenance marks overlapping UTC days. Manual impact and maintenance affect live status only. The denominator
+  is the union of monitored intervals, including time without a fresh verdict. Example: in four hours with two
+  hours paused and 90 minutes of covered alerts, availability is 30/120 = 25% (Q23).
 - **Pushed when it moves**: an alert firing or resolving marks the snapshot dirty only when its monitor is linked to
   a component (`touchesStatusPage`), so a busy monitor nobody shows never rebuilds the page; the page is rebuilt
   every 5 minutes while a linked one fires, and at UTC midnight the bars move on to the new day ("The

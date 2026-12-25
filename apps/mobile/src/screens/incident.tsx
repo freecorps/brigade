@@ -50,7 +50,7 @@ import { router, Stack } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Alert, Linking, View } from "react-native";
 import { useChoiceSheet } from "@/components/choice-sheet";
-import { detailsSection, useIncidentDetails } from "@/components/incident-details";
+import { useIncidentDetails } from "@/components/incident-details";
 import { Avatar } from "@/components/avatar";
 import { FooterText } from "@/components/footer-text";
 import type { Glyph } from "@/components/glyphs";
@@ -312,7 +312,12 @@ function Incident({
       ],
       (value: string) =>
         void track(
-          assignRole({ id: row.id, role: role.id, userId: value === "" ? null : value }),
+          assignRole({
+            id: row.id,
+            role: role.id,
+            expected: holder,
+            userId: value === "" ? null : value,
+          }),
           { ...base, kind: "role", role: role.id, roleName: role.name },
           `role/${role.id}`,
         ),
@@ -407,7 +412,7 @@ function Incident({
   const now = useNow(20_000);
   const listEnd = useListEnd(editable ? FAB_ROOM : 0);
   const pagingData = usePagingData(row, now);
-  const details = useIncidentDetails(row);
+  const details = useIncidentDetails(row, editable, choose);
   const [allPaged, setAllPaged] = useState(false);
   const timeline = useQuery("incident.timeline", { id: row.id });
   /** Which timeline rows are open: a long update's whole text, a failed page's names. */
@@ -623,7 +628,7 @@ function Incident({
             ) : null}
           </FieldGroup.Section>
 
-          {details ? detailsSection(details) : null}
+          {details}
 
           {pagingData.errorCode !== undefined ? (
             <FieldGroup.Section key="paging-error">

@@ -1026,12 +1026,19 @@ export function liveFields(
  */
 export const setIncidentType = defineMutation({
   name: "incident.setType",
-  args: v.object({ id: incidentId, typeId: v.nullable(typeId) }),
+  args: v.object({
+    id: incidentId,
+    typeId: v.nullable(typeId),
+    expected: v.omittable(v.nullable(typeId)),
+  }),
   permission: "incident:update",
   apply(store, args, ctx) {
     const incident = store.get("incidents", args.id);
     if (!incident) return fail("not_found", "Incident not found");
     const from = incident.typeId ?? null;
+    if (args.expected !== undefined && JSON.stringify(args.expected) !== JSON.stringify(from)) {
+      return fail("conflict", "Incident details changed");
+    }
     if (from === args.typeId) {
       return fail("conflict", args.typeId ? "Type is already set" : "No type is set");
     }
@@ -1072,6 +1079,7 @@ export const setIncidentServices = defineMutation({
   args: v.object({
     id: incidentId,
     serviceIds: v.array(serviceId, { max: MAX_INCIDENT_SERVICES, unique: true }),
+    expected: v.omittable(v.array(serviceId, { max: MAX_INCIDENT_SERVICES, unique: true })),
   }),
   permission: "incident:update",
   apply(store, args, ctx) {
@@ -1087,6 +1095,9 @@ export const setIncidentServices = defineMutation({
       return fail("invalid_args", "Invalid arguments for incident.setServices", issues);
     }
     const before = incident.serviceIds ?? [];
+    if (args.expected !== undefined && JSON.stringify(args.expected) !== JSON.stringify(before)) {
+      return fail("conflict", "Incident details changed");
+    }
     const added = args.serviceIds.filter((id: string) => !before.includes(id));
     const removed = before.filter((id) => !args.serviceIds.includes(id));
     // The order is the one picked (the incident lists them so), so a reorder is a change too.
@@ -1122,7 +1133,12 @@ export const setIncidentServices = defineMutation({
  */
 export const setIncidentField = defineMutation({
   name: "incident.setField",
-  args: v.object({ id: incidentId, fieldId, value: v.nullable(anyValue) }),
+  args: v.object({
+    id: incidentId,
+    fieldId,
+    value: v.nullable(anyValue),
+    expected: v.omittable(v.nullable(anyValue)),
+  }),
   permission: "incident:update",
   apply(store, args, ctx) {
     const incident = store.get("incidents", args.id);
@@ -1140,6 +1156,9 @@ export const setIncidentField = defineMutation({
       value = checked.value;
     }
     const current = liveValue(field, incident.fields?.[field.id]);
+    if (args.expected !== undefined && JSON.stringify(args.expected) !== JSON.stringify(current)) {
+      return fail("conflict", "Incident details changed");
+    }
     if (JSON.stringify(current) === JSON.stringify(value)) {
       return fail("conflict", value === null ? "Field is already empty" : "Field already holds it");
     }

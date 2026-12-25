@@ -328,6 +328,19 @@ function IncidentList({ onReload }: { onReload: () => void }) {
           {/* The history, under the open ones: resolved and declined incidents (src/screens/past-incidents.tsx). */}
           <FieldGroup.Section>
             <ListItem
+              onPress={() => router.push("/incidents/tasks")}
+              leading={
+                <RowIcon
+                  glyph={{ ios: "checklist", android: "checklist", web: "checklist" }}
+                  color={colors.mutedForeground}
+                  plain
+                />
+              }
+              trailing={<RowChevron />}
+            >
+              <Text>{m.tasks_title()}</Text>
+            </ListItem>
+            <ListItem
               onPress={() => router.push("/incidents/past")}
               leading={<RowIcon glyph={HISTORY_GLYPH} color={colors.mutedForeground} plain />}
               trailing={<RowChevron />}

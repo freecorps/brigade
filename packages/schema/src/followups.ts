@@ -316,10 +316,28 @@ export const openFollowUps = defineQuery({
   sort: byDue,
 });
 
+/** One owner's open queue plus recently completed work, so an offline completion stays on screen. */
+export const assignedFollowUps = defineQuery({
+  name: "followUps.assigned",
+  args: v.object({
+    ownerId: v.string({ min: 1, max: 64 }),
+    since: v.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }),
+  }),
+  permission: "incident:read",
+  table: "follow_ups",
+  filter: (row, args) =>
+    row.ownerId === args.ownerId &&
+    (row.status === "open" || (row.doneAt !== null && row.doneAt >= args.since)),
+  sort: (a, b) => {
+    if (a.status !== b.status) return a.status === "open" ? -1 : 1;
+    return (b.doneAt ?? 0) - (a.doneAt ?? 0) || byDue(a, b);
+  },
+});
+
 export const followUpMutations = [
   createFollowUp,
   updateFollowUp,
   setFollowUpStatus,
   deleteFollowUp,
 ] as const;
-export const followUpQueries = [incidentFollowUps, openFollowUps] as const;
+export const followUpQueries = [incidentFollowUps, openFollowUps, assignedFollowUps] as const;

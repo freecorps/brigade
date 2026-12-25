@@ -1,5 +1,10 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "tasks_title": "Minhas tarefas",
+  "tasks_recent": "Concluídas nos últimos 30 dias",
+  "tasks_done": "Concluir",
+  "tasks_reopen": "Reabrir",
+  "tasks_more": "Mostrar mais tarefas",
   "app_name": "Brigade",
   "app_tagline": "Gestão de incidentes open source que roda na sua conta da Cloudflare.",
   "theme_label": "Tema",

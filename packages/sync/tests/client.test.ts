@@ -1716,3 +1716,47 @@ test("heartbeat times must be positive", () => {
     client(ana, ana, { heartbeat: { intervalMs: 5000, timeoutMs: 2000 } }),
   ).not.toThrow();
 });
+
+test("offline completion reconciles personal and dashboard lists, including a refused reopen", async () => {
+  const { client, incidentId, settle, network, timers, shard } = setup();
+  const phone = client(ana);
+  const id = phone.newId("fup");
+  const incident = incidentId();
+  shard.store.insert("members", { id: ana.id, name: "Ana", role: "responder", updatedAt: 0 });
+  shard.write(ana, "incident.declare", { id: incident, title: "Search slow" });
+  shard.write(ana, "followUp.create", {
+    id,
+    incidentId: incident,
+    title: "Check filters",
+    ownerId: ana.id,
+    dueDate: "2026-10-25",
+    link: null,
+  });
+  const mine = watch(phone.query(SHARD, "followUps.assigned", { ownerId: ana.id, since: T0 }));
+  const dashboard = watch(client(bia).query(SHARD, "followUps.open", {}));
+  await settle();
+  expect(mine.get().rows).toHaveLength(1);
+  network.disconnect();
+  await settle();
+  const completion = phone.mutate(SHARD, "followUp.setStatus", { id, status: "done" });
+  expect(mine.get()).toMatchObject({ pending: true, rows: [{ status: "done" }] });
+  expect(dashboard.get().rows).toHaveLength(1);
+  network.reconnect();
+  timers.advance(backoffDelay(0, 0.5));
+  await settle();
+  expect(await completion).toMatchObject({ ok: true });
+  expect(shard.version).toBe(3);
+  expect(dashboard.get().rows).toHaveLength(0);
+  const reader = client(ana, { ...ana, role: "viewer" });
+  const stale = watch(reader.query(SHARD, "followUps.assigned", { ownerId: ana.id, since: T0 }));
+  await settle();
+  const denied = reader.mutate(SHARD, "followUp.setStatus", { id, status: "open" });
+  await settle();
+  expect(await denied).toMatchObject({ ok: false, error: { code: "forbidden" } });
+  expect(stale.get()).toMatchObject({ pending: false, rows: [{ status: "done" }] });
+  const reopened = phone.mutate(SHARD, "followUp.setStatus", { id, status: "open" });
+  await settle();
+  expect(await reopened).toMatchObject({ ok: true });
+  expect(shard.version).toBe(4);
+  expect(dashboard.get().rows).toMatchObject([{ id, status: "open" }]);
+});

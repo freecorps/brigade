@@ -471,6 +471,11 @@ export declare const takeover_revoked_count: ServerMessages["takeover_revoked_co
 export declare const takeover_routes_count: ServerMessages["takeover_routes_count"];
 export declare const takeover_slack: ServerMessages["takeover_slack"];
 export declare const takeover_sources_count: ServerMessages["takeover_sources_count"];
+export declare const tasks_done: ServerMessages["tasks_done"];
+export declare const tasks_more: ServerMessages["tasks_more"];
+export declare const tasks_recent: ServerMessages["tasks_recent"];
+export declare const tasks_reopen: ServerMessages["tasks_reopen"];
+export declare const tasks_title: ServerMessages["tasks_title"];
 export declare const theme_dark: ServerMessages["theme_dark"];
 export declare const theme_label: ServerMessages["theme_label"];
 export declare const theme_light: ServerMessages["theme_light"];

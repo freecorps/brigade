@@ -5,6 +5,7 @@ import { can, formatIncidentNumber, pastSince, type FollowUpRow } from "@freecor
 import { useConnectionState, useMutation, useQuery } from "@freecorps/brigade-sync/react";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
+import { Alert } from "react-native";
 import { ListItem } from "@/components/list-item";
 import { NativeHost } from "@/components/native-host";
 import { RowChevron } from "@/components/row-chevron";
@@ -26,27 +27,28 @@ export function MyTasks() {
   const change = useMutation("followUp.setStatus");
   const online = useConnectionState() === "open";
   const [limit, setLimit] = useState(PAGE);
-  const [error, setError] = useState("");
+
   const [saving, setSaving] = useState<string[]>([]);
 
   useEffect(() => {
-    const restored = currentSync()?.restored;
+    const sync = currentSync();
+    const restored = sync?.restored;
     if (!restored) return;
     for (const entry of restored.list) {
       if (entry.name !== "followUp.setStatus") continue;
       void restored.claim(entry).then((result) => {
-        if (!result.ok) setError(mutationErrorReason(result.error.code));
+        if (!result.ok && currentSync() === sync) Alert.alert(m.tasks_title(), mutationErrorReason(result.error.code));
       });
     }
   }, []);
 
   const toggle = async (row: FollowUpRow) => {
-    setError("");
+    const sync = currentSync();
     setSaving(ids=>[...ids,row.id]);
     const result = await change({ id: row.id, status: row.status === "done" ? "open" : "done" });
     setSaving(ids=>ids.filter(id=>id!==row.id));
-    if (!result.ok)
-      setError(label("change_failed", "", mutationErrorReason(result.error.code), row.title));
+    if (!result.ok && currentSync() === sync)
+      Alert.alert(m.tasks_title(),label("change_failed", "", mutationErrorReason(result.error.code), row.title));
   };
 
   const pending = online ? m.incident_change_saving() : m.incident_change_queued();
@@ -65,13 +67,6 @@ export function MyTasks() {
   return (
     <NativeHost style={{ flex: 1 }}>
       <FieldGroup>
-        {error ? (
-          <FieldGroup.Section>
-            <ListItem onPress={() => setError("")} supportingText={m.dismiss()}>
-              <Text textStyle={{ color: colors.destructive }}>{error}</Text>
-            </ListItem>
-          </FieldGroup.Section>
-        ) : null}
         {notice ? (
           <FieldGroup.Section>
             <ListItem>

@@ -165,8 +165,8 @@ would change D1 without the shard's copy or an event.
   Besides, **every sync upgrade into the workspace reconciles** the shard with D1 (`member.reconcile`, run by
   `sys_members` after the socket is accepted, never holding it up): a copy D1 no longer has is deleted with its devices
   (`member.removed`, `reconciled`), a copy whose role differs takes D1's (`member.role_changed`), and a device whose
-  member D1 no longer has is dropped. Members D1 has and the shard does not are left to `member.sync`. An empty
-  read changes nothing (a workspace always has an owner). If that reconcile fails (D1 or the shard down), the
+  member D1 no longer has is dropped. Members D1 has and the shard does not are left to `member.sync`. Both engines read the organization and members in one D1 snapshot. An existing organization with
+  zero membership rows clears the shard's copies and devices. An unknown organization leaves a development shard alone. If that reconcile fails (D1 or the shard down), the
   upgrade arms the repair alarm. A removal whose shard step failed for a member the shard never knew emits no
   event: nothing in the shard is wrong (accepted).
 - **Stale upgrades.** A removal leaves a tombstone in the shard for 60 s (`member_repair`, `gone:<userId>`): a sync

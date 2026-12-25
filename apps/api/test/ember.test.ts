@@ -796,6 +796,37 @@ function hooked(
 }
 
 describe("the member check before an Ember page", () => {
+  test.each([true, false])("empty directory with known organization = %s", async (known) => {
+    const { userId, workspaceId } = await owner();
+    await provision(workspaceId, userId);
+    await env.DB.prepare('delete from member where "organizationId" = ?').bind(workspaceId).run();
+    if (!known)
+      await env.DB.prepare("delete from organization where id = ?").bind(workspaceId).run();
+    const shard = hooked(() => undefined);
+    expect(await freshMembers(shard.env, workspaceId, Date.now())).toBe(true);
+    expect(shard.calls.filter((call) => call.fn === "members:reconcile")).toHaveLength(
+      known ? 1 : 0,
+    );
+    const name = workspaceShard(workspaceId);
+    const stub = env.SHARD.getByName(name) as unknown as {
+      query(
+        s: string,
+        fn: string,
+        args: unknown,
+        identity: null,
+        internal: boolean,
+      ): Promise<Outcome>;
+    };
+    const state = await stub.query(
+      name,
+      "members:state",
+      { workspaceId, targetId: userId },
+      null,
+      true,
+    );
+    expect(state.value).toMatchObject({ copy: known ? null : { role: "owner" } });
+  });
+
   test("a reconcile a member change overtook reads D1 again, and the check passes", async () => {
     const { userId, workspaceId } = await owner();
     await provision(workspaceId, userId);

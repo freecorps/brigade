@@ -64,6 +64,24 @@ export async function readDirectory(
   return results;
 }
 
+/** One D1 snapshot. A known organization with no members yields a single null-extended row.
+ * An unknown shard yields no rows. A failed read must propagate so the repair can retry. */
+export async function readReconcileDirectory(db: D1Database, workspaceId: string) {
+  const { results } = await db
+    .prepare(
+      `select m."userId", m.role, u."passwordResetAt" as "resetAt"
+     from organization o left join member m on m."organizationId" = o.id
+     left join "user" u on u.id = m."userId" where o.id = ?`,
+    )
+    .bind(workspaceId)
+    .all<DirectoryMember | { userId: null }>();
+  if (!results.length) return null;
+  if (results[0]!.userId === null) return [];
+  const members = brigadeMembers(results.filter((m): m is DirectoryMember => m.userId !== null));
+  if (!members.length) throw new Error("Directory has no recognized roles");
+  return members;
+}
+
 /** `userId`'s role in the workspace as D1 has it (Better Auth's text), or undefined when they are not a member. */
 export async function readRole(
   db: D1Database,
@@ -477,7 +495,7 @@ export class Membership {
         mutationId: newId("mut", now, this.options.randomBytes),
         actor: MEMBERS_ACTOR,
         name: "member.reconcile",
-        args: { members },
+        args: { members, confirmedEmpty: members.length === 0 },
         now,
         internal: true,
       });
@@ -519,15 +537,15 @@ export class Membership {
     if (this.queued) return this.queued;
     const run = this.exclusive(async () => {
       this.queued = undefined;
-      let members: ReconciledMember[];
+      let members: ReconciledMember[] | null;
       try {
-        members = brigadeMembers(await readDirectory(this.options.db, workspaceId));
+        members = await readReconcileDirectory(this.options.db, workspaceId);
       } catch (error) {
         this.options.log("member reconcile failed", { error });
         return false;
       }
-      if (members.length === 0) {
-        this.settle(members, () => true);
+      if (members === null) {
+        this.settle([], () => true);
         this.agreed();
         return true;
       }

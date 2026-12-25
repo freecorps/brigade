@@ -31,7 +31,7 @@ import {
   type BrigadeTables,
   type Role,
 } from "@freecorps/brigade-schema";
-import { readDirectory } from "../src/members.ts";
+import { readReconcileDirectory } from "../src/members.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
 import { markGone, run, workspaceId, workspaceLimits, type MutateResult } from "./workspace.ts";
 
@@ -204,6 +204,7 @@ export type ReconciledMember = { id: string; role: Role; resetAt: number | null 
 export const reconcile = internalMutationGeneric({
   args: {
     workspaceId: v.string(),
+    confirmedEmpty: v.optional(v.boolean()),
     members: v.array(
       v.object({ id: v.string(), role: v.string(), resetAt: v.union(v.number(), v.null()) }),
     ),
@@ -225,7 +226,7 @@ export const reconcile = internalMutationGeneric({
       c,
       serverMutations,
       "member.reconcile",
-      { members: input.members },
+      { members: input.members, confirmedEmpty: input.confirmedEmpty ?? false },
       () => MEMBERS_ACTOR,
       workspaceLimits(),
     );
@@ -305,11 +306,8 @@ export async function repairOnce(
   })) as MemberState;
   if (!before.found) return null;
   const db = ctx.env.DB as D1Database;
-  const members: ReconciledMember[] = (await readDirectory(db, input.workspaceId)).flatMap((m) =>
-    isRole(m.role) ? [{ id: m.userId, role: m.role, resetAt: m.resetAt ?? null }] : [],
-  );
-  // A workspace D1 does not know (a dev shard): nothing to repair, as on the DO.
-  if (members.length === 0) return null;
+  const members = await readReconcileDirectory(db, input.workspaceId);
+  if (members === null) return null;
   if (members.length > MAX_RECONCILED_MEMBERS) {
     console.error(
       JSON.stringify({
@@ -345,6 +343,7 @@ export async function repairOnce(
   const out = (await ctx.runMutation(RECONCILE, {
     workspaceId: input.workspaceId,
     members,
+    confirmedEmpty: members.length === 0,
     gen: before.gen,
   })) as { ok: true; removed: string[]; changed: string[] } | { ok: false; code: string };
   if (!out.ok) {

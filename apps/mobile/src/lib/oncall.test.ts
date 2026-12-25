@@ -1,6 +1,10 @@
+import { nextHandoffs } from "@freecorps/brigade-schema";
 import type { OverrideRow, ScheduleLayer, ScheduleRow } from "@freecorps/brigade-schema";
 import { expect, test } from "vite-plus/test";
 import {
+  coverageLabel,
+  coverageTimes,
+  coverageRefusal,
   coverArgs,
   NEXT_SHOWN,
   onCallStatus,
@@ -239,4 +243,58 @@ test("covering a schedule starts now on a whole minute and ends hours later", ()
     start: NOW,
     end: NOW + 12 * HOUR,
   });
+});
+
+test("coverage distinguishes schedules sharing a name and time zone", () => {
+  const first = schedule();
+  const second = schedule({ id: "sch_01JB0000000000000000000002" });
+  const other = schedule({ id: "sch_01JB0000000000000000000003", name: "Support" });
+  const { schedules } = onCallView([first, second, other], [], ME, NOW);
+  expect(coverageLabel(first, schedules)).toContain(first.id);
+  expect(coverageLabel(second, schedules)).toContain(second.id);
+  expect(coverageLabel(other, schedules)).toBe("Support");
+});
+
+test("future coverage crosses midnight and both New York clock changes in elapsed hours", () => {
+  const hour = (at: number) =>
+    new Intl.DateTimeFormat("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "America/New_York",
+    }).format(at);
+  for (const [at, before, after] of [
+    [Date.UTC(2026, 2, 8, 6, 30), "01:30", "03:30"],
+    [Date.UTC(2026, 10, 1, 5, 30), "01:30", "01:30"],
+    [Date.UTC(2026, 11, 25, 4, 30), "23:30", "00:30"],
+  ] as const) {
+    const [start] = coverageTimes(at - HOUR + 1000);
+    const [end] = coverageTimes(start!);
+    expect([hour(start!), hour(end!)]).toEqual([before, after]);
+    expect(end! - start!).toBe(HOUR);
+  }
+});
+
+test("a concurrent override and its removal match the dashboard through the end boundary", () => {
+  const row = schedule({ layers: [] });
+  const [start, end] = coverageTimes(NOW);
+  const mine = override({ start, end, createdAt: NOW });
+  const later = override({ id: "ovr_other", start, end, userId: "usr_bia", createdAt: NOW + 1 });
+  for (const [rows, at, expected] of [
+    [[mine], NOW, null],
+    [[mine], start, ME],
+    [[later, mine], start, "usr_bia"],
+    [[mine], start, ME],
+    [[mine], end, null],
+    [[], start, null],
+  ] as const) {
+    const dashboard = nextHandoffs(row, [...rows], at!, at! + 28 * 24 * HOUR, 9);
+    expect(dashboard[0]?.userId ?? null).toBe(expected);
+    expect(onCallView([row], [...rows], ME, at!).schedules[0]?.userId).toBe(expected);
+  }
+});
+
+test("checking a draft at confirmation refuses an offline or elapsed start", () => {
+  expect(coverageRefusal(NOW + HOUR, NOW, false)).toBe("offline");
+  expect(coverageRefusal(NOW, NOW, true)).toBe("expired");
+  expect(coverageRefusal(NOW + HOUR, NOW, true)).toBeNull();
 });

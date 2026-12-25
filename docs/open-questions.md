@@ -51,10 +51,8 @@ Brigade-wide daily email ceiling. Still open:
 
 Decided (see the table below). Still open:
 
-- Uptime counts an alert firing as downtime and anything else as up, including a degraded component the team set by
-  hand. Earlier pauses are not kept, so they count as up. Should pauses be kept so they always show as no data, and
-  should hand-set or incident impact count as degraded? An hour of downtime makes a day `down`; is that the right
-  line?
+- Proposed for operator sign-off (RFC 0012): exclude recorded pauses, annotate maintenance and incomplete days,
+  retain the one-hour threshold and measure alert time only. Manual impact affects current status separately.
 - The large-provider list for subscriber confirmations is short and fixed in code (`src/status-subscribers.ts`):
   should an instance be able to extend it?
 

@@ -3399,6 +3399,11 @@
       "match": {
         "part=summary": "{percent}% de disponibilidade nos últimos 90 dias",
         "part=no_data": "Ainda sem dados de disponibilidade",
+        "part=legend": "Cálculo dos 90 dias em UTC · Cinza indica falta de cobertura e verde, disponibilidade. Amarelo indica degradação (queda inferior a 1 h) e vermelho, indisponibilidade (1 h ou mais). Azul marca manutenção.",
+        "part=calculation": "Só alertas ativos descontam tempo monitorado. Pausas retiram cobertura. Manutenção e impacto manual não alteram a conta.",
+        "part=legacy": "Dias anteriores podem incluir pausas sem registro.",
+        "part=planned": "Manutenção",
+        "part=incomplete": "Histórico de pausas incompleto",
         "part=day_up": "{date}: sem indisponibilidade",
         "part=day_degraded": "{date}: {minutes} min de indisponibilidade",
         "part=day_down": "{date}: fora do ar por {minutes} min",

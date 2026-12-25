@@ -971,7 +971,18 @@ export function statusSnapshot(store: SnapshotStore, now: number): StatusSnapsho
     const key = statusFollowKey("c", component.id);
     group.components.push(
       monitorIds.length > 0
-        ? { name: component.name, status, uptime: uptime(monitorIds, monitors, alerts, now), key }
+        ? {
+            name: component.name,
+            status,
+            uptime: uptime(
+              monitorIds,
+              monitors,
+              alerts,
+              now,
+              windows.filter((window) => window.componentIds.includes(component.id)),
+            ),
+            key,
+          }
         : { name: component.name, status, key },
     );
   }

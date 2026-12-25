@@ -75,7 +75,16 @@ export function touchesStatusPage(
       .filter((component) => component.followMonitors === true)
       .flatMap((component) => component.monitorIds ?? []),
   );
-  if (flipped.some((change) => followed.has(change.id))) return true;
+  if (
+    flipped.some(
+      (change) =>
+        followed.has(change.id) ||
+        (linked.has(change.id) &&
+          (change.before as MonitorRow | undefined)?.paused !==
+            (change.after as MonitorRow | undefined)?.paused),
+    )
+  )
+    return true;
   return alerts.some((change) => {
     const alert = store.get("alerts", change.id);
     return alert !== undefined && linked.has(alert.monitorId);

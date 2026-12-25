@@ -19,6 +19,18 @@ import type { FollowUpRow } from "./tables.ts";
 import { appendTimeline } from "./timeline.ts";
 import { v, type Validator } from "./validate.ts";
 
+export type FollowUpScope = { incidentId: string } | { ownerId?: string; since?: number };
+
+/** Candidates in id order. The query or mutation still applies its own predicate. */
+export function followUpRows(
+  store: Pick<MutationStore, "scan"> & {
+    followUps?(scope: FollowUpScope): FollowUpRow[] | undefined;
+  },
+  scope: FollowUpScope = {},
+) {
+  return store.followUps?.(scope) ?? store.scan("follow_ups");
+}
+
 export const FOLLOW_UP_STATUSES = ["open", "done"] as const;
 export type FollowUpStatus = (typeof FOLLOW_UP_STATUSES)[number];
 
@@ -119,7 +131,7 @@ export const createFollowUp = defineMutation({
     const incident = store.get("incidents", args.incidentId);
     if (!incident) return fail("not_found", "Incident not found");
     if (store.get("follow_ups", args.id)) return fail("conflict", "Follow-up already exists");
-    const all = store.scan("follow_ups");
+    const all = followUpRows(store, { incidentId: args.incidentId });
     if (
       all.filter((row) => row.incidentId === args.incidentId).length >= MAX_FOLLOW_UPS_PER_INCIDENT
     ) {
@@ -128,7 +140,7 @@ export const createFollowUp = defineMutation({
         `At most ${MAX_FOLLOW_UPS_PER_INCIDENT} follow-ups per incident`,
       );
     }
-    if (all.filter((row) => row.status === "open").length >= MAX_OPEN_FOLLOW_UPS) {
+    if (followUpRows(store).filter((row) => row.status === "open").length >= MAX_OPEN_FOLLOW_UPS) {
       return fail("limit_reached", `At most ${MAX_OPEN_FOLLOW_UPS} open follow-ups per workspace`);
     }
     const refused = checkOwner(store, args.ownerId);
@@ -207,7 +219,7 @@ export const setFollowUpStatus = defineMutation({
     if (row.status === args.status) return fail("conflict", `Already ${args.status}`);
     if (
       args.status === "open" &&
-      store.scan("follow_ups").filter((one) => one.status === "open").length >= MAX_OPEN_FOLLOW_UPS
+      followUpRows(store).filter((one) => one.status === "open").length >= MAX_OPEN_FOLLOW_UPS
     ) {
       return fail("limit_reached", `At most ${MAX_OPEN_FOLLOW_UPS} open follow-ups per workspace`);
     }
@@ -267,7 +279,7 @@ export function dropFollowUpOwner(
   ctx: MutationContext,
 ): DomainEvent[] {
   const events: DomainEvent[] = [];
-  for (const row of store.scan("follow_ups")) {
+  for (const row of followUpRows(store, { ownerId: userId })) {
     if (row.ownerId !== userId || row.status !== "open") continue;
     const next = store.update("follow_ups", row.id, { ownerId: null, updatedAt: ctx.now });
     const event: FollowUpUpdated = {
@@ -302,6 +314,7 @@ export const incidentFollowUps = defineQuery({
   args: v.object({ id: v.id("inc") }),
   permission: "incident:read",
   table: "follow_ups",
+  candidates: (store, args) => followUpRows(store, { incidentId: args.id }),
   filter: (row, args) => row.incidentId === args.id,
   sort: byCreation,
 });
@@ -312,6 +325,7 @@ export const openFollowUps = defineQuery({
   args: v.object({}),
   permission: "incident:read",
   table: "follow_ups",
+  candidates: (store) => followUpRows(store),
   filter: (row) => row.status === "open",
   sort: byDue,
 });
@@ -325,6 +339,7 @@ export const assignedFollowUps = defineQuery({
   }),
   permission: "incident:read",
   table: "follow_ups",
+  candidates: (store, args) => followUpRows(store, args),
   filter: (row, args) =>
     row.ownerId === args.ownerId &&
     (row.status === "open" || (row.doneAt !== null && row.doneAt >= args.since)),

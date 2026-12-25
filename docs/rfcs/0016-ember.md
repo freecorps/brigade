@@ -727,3 +727,22 @@ would have to recheck current membership and restrict access to owners and admin
 
 Open question: Q33 (when, if ever, auth moves to Ember's `Auth`). Q34 is decided: direct first for raw-token phones,
 the relay as their fallback and as the route for handle-registered phones.
+
+### Follow-up indexes
+
+On Ember, store the incident, state, owner, due date and completion time alongside each serialized
+follow-up. Three secondary indexes support incident details, open work by owner and due date, and
+recent completions by owner. Each update still writes one document, including rollback and copies
+from the old engine. SQLite maintains three additional index entries per inserted document. The
+existing authorization, predicate and sort apply to the candidates returned by these indexes.
+
+The first missing incident key acts as a durable backfill cursor. Read the original table until there
+are no missing keys. The recovery sweep schedules a separate job for 100 rows at a time. If a job
+is lost, the next sweep resumes it. The same test for missing keys catches rows written by an older
+writer. An Ember Migrations registry would add another runner for a single derived projection. The
+existing scheduler and the missing-key check cover resumption here.
+
+With 1,000 synthetic follow-ups (one open), 51 local queries against Ember 0.11.1 on Node SQLite
+read 1,003 documents before and three after backfill, including identity checks. Median latency fell
+from 2.78 ms to 0.18 ms and p95 from 6.76 ms to 0.26 ms. The first 100-row page reported 200 reads
+and 100 writes. These local counters exclude Cloudflare billing for index maintenance.

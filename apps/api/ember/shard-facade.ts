@@ -7,7 +7,6 @@
 
 import type { MutationCtx } from "@freecorps/ember-server";
 import {
-  createEmberStore,
   mutations,
   ROLES,
   type Actor,
@@ -21,6 +20,7 @@ import {
   type MutationResultMessage,
 } from "@freecorps/brigade-sync/protocol";
 import type { MutateInput, MutateOutcome } from "../src/shard.ts";
+import { workspaceStore } from "./indexes.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
 import { run, workspaceId, workspaceLimits } from "./workspace.ts";
 
@@ -122,7 +122,7 @@ export class EmberShard {
   private failure: { error: unknown } | undefined;
 
   constructor(private readonly ctx: MutationCtx) {
-    this.store = createEmberStore<BrigadeTables>(
+    this.store = workspaceStore(
       watched(ctx.db as unknown as EmberRowsWriter, (error) => {
         this.failure ??= { error };
       }),

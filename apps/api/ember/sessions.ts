@@ -8,20 +8,15 @@
 // tries again. A shard that holds another workspace, or none yet, answers `not_found`.
 
 import { internalMutationGeneric, v, type MutationCtx } from "@freecorps/ember-server";
-import {
-  ACCOUNT_ACTOR,
-  createEmberStore,
-  serverMutations,
-  SLACK_ROW_ID,
-  type BrigadeTables,
-} from "@freecorps/brigade-schema";
+import { ACCOUNT_ACTOR, serverMutations, SLACK_ROW_ID } from "@freecorps/brigade-schema";
+import { workspaceStore } from "./indexes.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
 import { run, workspaceId, workspaceLimits } from "./workspace.ts";
 
 const TABLE_SET: ReadonlySet<string> = new Set(BRIGADE_TABLES);
 
 /** The rows as they are now (a fresh store: every step below wrote through its own). */
-const rows = (ctx: MutationCtx) => createEmberStore<BrigadeTables>(ctx.db as never, TABLE_SET);
+const rows = (ctx: MutationCtx) => workspaceStore(ctx.db as never, TABLE_SET);
 
 /** One server mutation as the account; `conflict` is fine (already done), anything else fails the whole call. */
 function step(ctx: MutationCtx, name: string, args: Record<string, unknown>): void {

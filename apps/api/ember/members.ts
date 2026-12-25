@@ -22,16 +22,15 @@ import {
   type QueryCtx,
 } from "@freecorps/ember-server";
 import {
-  createEmberStore,
   isRole,
   MAX_RECONCILED_MEMBERS,
   MEMBERS_ACTOR,
   serverMutations,
   type Actor,
-  type BrigadeTables,
   type Role,
 } from "@freecorps/brigade-schema";
 import { readReconcileDirectory } from "../src/members.ts";
+import { workspaceStore } from "./indexes.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
 import { markGone, run, workspaceId, workspaceLimits, type MutateResult } from "./workspace.ts";
 
@@ -134,7 +133,7 @@ export type MemberState =
 export const state = internalQueryGeneric({
   args: { workspaceId: v.string(), targetId: v.string(), tokenId: v.optional(v.string()) },
   handler: (ctx, input): MemberState => {
-    const store = createEmberStore<BrigadeTables>((ctx as QueryCtx).db as never, TABLE_SET);
+    const store = workspaceStore((ctx as QueryCtx).db as never, TABLE_SET);
     if (workspaceId(store) !== input.workspaceId) return { found: false };
     const copy = store.get("members", input.targetId);
     const leftovers =
@@ -174,7 +173,7 @@ export const apply = internalMutationGeneric({
   },
   handler: (ctx, input): ApplyResult => {
     const c = ctx as MutationCtx;
-    const store = createEmberStore<BrigadeTables>(c.db as never, TABLE_SET);
+    const store = workspaceStore(c.db as never, TABLE_SET);
     if (workspaceId(store) !== input.workspaceId) {
       return { ok: false, error: { code: "not_found", message: "No such workspace here" } };
     }
@@ -216,7 +215,7 @@ export const reconcile = internalMutationGeneric({
     input,
   ): { ok: true; removed: string[]; changed: string[] } | { ok: false; code: string } => {
     const c = ctx as MutationCtx;
-    const before = createEmberStore<BrigadeTables>(c.db as never, TABLE_SET);
+    const before = workspaceStore(c.db as never, TABLE_SET);
     if (workspaceId(before) !== input.workspaceId) return { ok: false, code: "not_found" };
     if (input.gen !== undefined && (fence(c.db)?.n ?? 0) !== input.gen) {
       return { ok: false, code: "stale" };

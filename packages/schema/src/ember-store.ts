@@ -93,6 +93,7 @@ export type EmberStore<S extends Tables> = Store<S> & {
 export function createEmberStore<S extends Tables>(
   db: EmberRowsReader | EmberRowsWriter,
   tables?: ReadonlySet<string>,
+  project?: (table: string, data: string) => Record<string, unknown>,
 ): EmberStore<S> {
   // Rows written inside `transaction`, with their JSON before the write (undefined: absent).
   const undo: { table: string; id: string; before: string | undefined }[] = [];
@@ -140,10 +141,10 @@ export function createEmberStore<S extends Tables>(
       if (doc) w.delete(doc._id);
       rows.set(id, null);
     } else if (doc) {
-      w.patch(doc._id, { data });
+      w.patch(doc._id, { data, ...project?.(table, data) });
       rows.set(id, { _id: doc._id, data });
     } else {
-      rows.set(id, { _id: w.insert(table, { id, data }), data });
+      rows.set(id, { _id: w.insert(table, { id, data, ...project?.(table, data) }), data });
     }
   };
   const change = (

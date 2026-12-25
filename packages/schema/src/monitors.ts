@@ -601,7 +601,7 @@ const intervalSeconds = v.integer({ min: MIN_INTERVAL_SECONDS, max: MAX_INTERVAL
 /**
  * The escalation policy the monitor's incidents page through; null: the workspace's default. Left out, a new monitor
  * takes the default and an edit keeps the monitor's (`policyOf`), so a client that does not know the field never
- * clears it. A named one must exist (`checkPolicy`).
+ * clears it. A named one must exist (`checkLinks`).
  */
 const monitorPolicy = v.omittable(v.nullable(v.id("esc")));
 
@@ -635,6 +635,7 @@ const httpFields = {
   timeoutSeconds: v.integer({ min: 1, max: MAX_TIMEOUT_SECONDS }),
   regions: v.array(v.picklist(PROBE_REGIONS), { min: 1, max: PROBE_REGIONS.length, unique: true }),
   policyId: monitorPolicy,
+  serviceId: v.omittable(v.nullable(v.id("svc"))),
   ...quorumFields,
   ...alertingFields,
 };
@@ -646,6 +647,7 @@ const tcpFields = {
   timeoutSeconds: v.integer({ min: 1, max: MAX_TIMEOUT_SECONDS }),
   regions: v.array(v.picklist(PROBE_REGIONS), { min: 1, max: PROBE_REGIONS.length, unique: true }),
   policyId: monitorPolicy,
+  serviceId: v.omittable(v.nullable(v.id("svc"))),
   ...quorumFields,
   ...alertingFields,
 };
@@ -654,6 +656,7 @@ const heartbeatFields = {
   intervalSeconds,
   graceSeconds: v.integer({ min: 0, max: MAX_GRACE_SECONDS }),
   policyId: monitorPolicy,
+  serviceId: v.omittable(v.nullable(v.id("svc"))),
   ...alertingFields,
 };
 
@@ -839,7 +842,12 @@ function checkNewId(id: string, ctx: MutationContext): MutationResult | undefine
 }
 
 /** A named policy must exist in the shard (`invalid_args` on `policyId` otherwise); left out or null is the default. */
-function checkPolicy(store: MutationStore, policyId: string | null | undefined): Issue[] {
+function checkLinks(
+  store: MutationStore,
+  { serviceId, policyId }: { serviceId?: string | null; policyId?: string | null },
+): Issue[] {
+  if (serviceId && !store.get("services", serviceId))
+    return [{ path: "serviceId", message: "Service not found" }];
   if (policyId == null || store.get("escalation_policies", policyId)) return [];
   return [{ path: "policyId", message: "Escalation policy not found" }];
 }
@@ -942,7 +950,7 @@ export const createHttpMonitor = defineMutation({
     const clock = checkNewId(args.id, ctx);
     if (clock) return clock;
     const { issues, regions, settings } = checkHttp(args, DEFAULT_SETTINGS);
-    issues.push(...checkPolicy(store, args.policyId));
+    issues.push(...checkLinks(store, args));
     if (issues.length)
       return fail("invalid_args", "Invalid arguments for monitor.createHttp", issues);
     if (store.get("monitors", args.id)) return fail("conflict", "Monitor already exists");
@@ -963,6 +971,7 @@ export const createHttpMonitor = defineMutation({
       intervalSeconds: args.intervalSeconds,
       graceSeconds: null,
       policyId: args.policyId ?? null,
+      ...(args.serviceId && { serviceId: args.serviceId }),
       ...probedColumns(settings),
       severity: settings.severity,
       ...fresh(ctx),
@@ -981,7 +990,7 @@ export const createTcpMonitor = defineMutation({
     const clock = checkNewId(args.id, ctx);
     if (clock) return clock;
     const { issues, regions, settings } = checkTcp(args, DEFAULT_SETTINGS);
-    issues.push(...checkPolicy(store, args.policyId));
+    issues.push(...checkLinks(store, args));
     if (issues.length)
       return fail("invalid_args", "Invalid arguments for monitor.createTcp", issues);
     if (store.get("monitors", args.id)) return fail("conflict", "Monitor already exists");
@@ -1002,6 +1011,7 @@ export const createTcpMonitor = defineMutation({
       intervalSeconds: args.intervalSeconds,
       graceSeconds: null,
       policyId: args.policyId ?? null,
+      ...(args.serviceId && { serviceId: args.serviceId }),
       ...probedColumns(settings),
       severity: settings.severity,
       ...fresh(ctx),
@@ -1022,7 +1032,7 @@ export const createHeartbeatMonitor = defineMutation({
   apply(store, args, ctx) {
     const clock = checkNewId(args.id, ctx);
     if (clock) return clock;
-    const issues = checkPolicy(store, args.policyId);
+    const issues = checkLinks(store, args);
     if (issues.length) {
       return fail("invalid_args", "Invalid arguments for monitor.createHeartbeat", issues);
     }
@@ -1044,6 +1054,7 @@ export const createHeartbeatMonitor = defineMutation({
       intervalSeconds: args.intervalSeconds,
       graceSeconds: args.graceSeconds,
       policyId: args.policyId ?? null,
+      ...(args.serviceId && { serviceId: args.serviceId }),
       severity: args.severity ?? MONITOR_INCIDENT_SEVERITY,
       ...fresh(ctx),
     };
@@ -1080,6 +1091,7 @@ const UNTARGETED: readonly string[] = [
   "name",
   "intervalSeconds",
   "policyId",
+  "serviceId",
   "quorum",
   "consecutiveChecks",
   "severity",
@@ -1105,7 +1117,7 @@ export const updateHttpMonitor = defineMutation({
     if (!monitor) return fail("not_found", "Monitor not found");
     if (monitor.kind !== "http") return fail("invalid_args", "Not an HTTP monitor");
     const { issues, regions, settings } = checkHttp(args, monitorSettings(monitor));
-    issues.push(...checkPolicy(store, args.policyId));
+    issues.push(...checkLinks(store, args));
     if (issues.length)
       return fail("invalid_args", "Invalid arguments for monitor.updateHttp", issues);
     const next = {
@@ -1117,6 +1129,7 @@ export const updateHttpMonitor = defineMutation({
       timeoutSeconds: args.timeoutSeconds,
       regions,
       policyId: policyOf(monitor, args.policyId),
+      ...(args.serviceId !== undefined && { serviceId: args.serviceId }),
       ...settings,
     };
     const changed = changedKeys(monitor, next);
@@ -1147,7 +1160,7 @@ export const updateTcpMonitor = defineMutation({
     if (!monitor) return fail("not_found", "Monitor not found");
     if (monitor.kind !== "tcp") return fail("invalid_args", "Not a TCP monitor");
     const { issues, regions, settings } = checkTcp(args, monitorSettings(monitor));
-    issues.push(...checkPolicy(store, args.policyId));
+    issues.push(...checkLinks(store, args));
     if (issues.length)
       return fail("invalid_args", "Invalid arguments for monitor.updateTcp", issues);
     const next = {
@@ -1158,6 +1171,7 @@ export const updateTcpMonitor = defineMutation({
       timeoutSeconds: args.timeoutSeconds,
       regions,
       policyId: policyOf(monitor, args.policyId),
+      ...(args.serviceId !== undefined && { serviceId: args.serviceId }),
       ...probedColumns(settings),
       severity: settings.severity,
     };
@@ -1178,7 +1192,7 @@ export const updateHeartbeatMonitor = defineMutation({
     const monitor = store.get("monitors", args.id);
     if (!monitor) return fail("not_found", "Monitor not found");
     if (monitor.kind !== "heartbeat") return fail("invalid_args", "Not a heartbeat monitor");
-    const issues = checkPolicy(store, args.policyId);
+    const issues = checkLinks(store, args);
     if (issues.length) {
       return fail("invalid_args", "Invalid arguments for monitor.updateHeartbeat", issues);
     }
@@ -1187,6 +1201,7 @@ export const updateHeartbeatMonitor = defineMutation({
       intervalSeconds: args.intervalSeconds,
       graceSeconds: args.graceSeconds,
       policyId: policyOf(monitor, args.policyId),
+      ...(args.serviceId !== undefined && { serviceId: args.serviceId }),
       severity: kept(args.severity, monitorSettings(monitor).severity),
     };
     if (changedKeys(monitor, next).length === 0) return fail("conflict", "Nothing to change");
@@ -1272,6 +1287,7 @@ function resolveAlert(
     data: {
       id: alert.id,
       monitorId: monitor.id,
+      ...(alert.serviceId && { serviceId: alert.serviceId }),
       reason,
       ...(alert.incidentId === null && { quiet: true as const }),
       ...(settled.resolved && alert.incidentId !== null && { resolvedIncident: alert.incidentId }),

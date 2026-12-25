@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   catalogRefusal,
   catalogText,
+  ownerLabel,
   checkValue,
   draftFromValue,
   isSelect,
@@ -182,6 +183,8 @@ function ServicePicker({
   const addId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const selectRef = useRef<HTMLSelectElement>(null);
+  const members = useQuery("members.all", {}).rows;
+  const schedules = useQuery("schedules.all", {}).rows;
   // A deleted service is skipped: it no longer reads as anything, and the next change drops it.
   const shown = named.flatMap((id) => {
     const service = services.find((one) => one.id === id);
@@ -212,6 +215,15 @@ function ServicePicker({
                 className="min-w-0 [overflow-wrap:anywhere] hover:underline focus-visible:underline focus-visible:outline-none"
               >
                 {service.name}
+                {service.owners.length > 0 && (
+                  <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                    {" "}
+                    · {catalogText("owners")}:{" "}
+                    {service.owners
+                      .map((owner) => ownerLabel(owner, schedules, members))
+                      .join(", ")}
+                  </span>
+                )}
               </Link>
               {editable ? (
                 <Button

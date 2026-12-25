@@ -49,7 +49,13 @@ const ok = (result: MutationResult) => {
 
 type Db = MemoryStore<BrigadeTables>;
 
-function createMonitor(db: Db, name = "Checkout", severity?: string, policyId?: string) {
+function createMonitor(
+  db: Db,
+  name = "Checkout",
+  severity?: string,
+  policyId?: string,
+  serviceId?: string,
+) {
   const id = newId("mon", T, random);
   ok(
     runMutation(
@@ -67,6 +73,7 @@ function createMonitor(db: Db, name = "Checkout", severity?: string, policyId?: 
         regions: ["weur"],
         ...(severity && { severity }),
         ...(policyId && { policyId }),
+        ...(serviceId && { serviceId }),
       },
       db,
       as("admin"),
@@ -385,6 +392,44 @@ describe("matching monitors", () => {
 });
 
 describe("no route, or routes saved before: exactly as before", () => {
+  test.each([false, true])(
+    "a linked monitor keeps its firing service through recovery (route: %s)",
+    (routed) => {
+      const db = store();
+      const policy = createPolicy(db, "Payments");
+      const serviceId = createService(db, policy);
+      const id = createMonitor(db, "Checkout", undefined, undefined, serviceId);
+      if (routed) createRoute(db, { sourceIds: [ROUTE_ALL_MONITORS] }, OPEN);
+      expect(ok(down(db, id)).events.at(-1)?.data).toMatchObject({ serviceId });
+      const { incidentId, alertId } = db.get("monitors", id)!;
+      expect(incidentPolicy(db, incidentId!)).toMatchObject({ policy: { id: policy } });
+      expect(types(report(db, id, false, T + 3000))).not.toContain("incident.declared");
+      const args = {
+        id,
+        name: "Checkout",
+        url: "https://example.com/health",
+        method: "GET",
+        expectedStatus: null,
+        keyword: null,
+        intervalSeconds: 60,
+        timeoutSeconds: 10,
+        regions: ["weur"],
+        serviceId: null,
+      };
+      expect(types(runMutation(mutations, "monitor.updateHttp", args, db, as("viewer")))).toBe(
+        "forbidden",
+      );
+      ok(runMutation(mutations, "monitor.updateHttp", args, db, as("admin", T + 3100)));
+      const recovered = ok(report(db, id, true, T + 4000));
+      expect(recovered.events.find((event) => event.type === "alert.resolved")?.data).toMatchObject(
+        { serviceId },
+      );
+      expect(db.get("alerts", alertId!)).toMatchObject({ serviceId, status: "resolved" });
+      expect(db.get("incidents", incidentId!)).toMatchObject({ serviceIds: [serviceId] });
+      expect(db.scan("incidents")).toHaveLength(1);
+    },
+  );
+
   test("a monitor down with no routes opens its incident as it always has", () => {
     const db = store();
     const policy = createPolicy(db, "Checkout on-call");

@@ -72,6 +72,7 @@ export type AlertFired = DomainEvent<
     id: string;
     fingerprint: string;
     monitorId: string;
+    serviceId?: string;
     incidentId: string | null;
     outcome?: Exclude<MonitorAlertOutcome, "dropped">;
     routeId?: string;
@@ -95,6 +96,7 @@ export type AlertResolved = DomainEvent<
   {
     id: string;
     monitorId: string;
+    serviceId?: string;
     reason: "recovered" | "paused" | "deleted" | "incident_closed" | "rerouted";
     quiet?: true;
     resolvedIncident?: string;
@@ -147,6 +149,9 @@ export function fireMonitorAlert(
   open: MonitorOpen,
   ctx: MutationContext,
 ): Fired {
+  // Deleted services stay on older alerts, never on a new declaration.
+  if (monitor.serviceId && !store.get("services", monitor.serviceId))
+    monitor = { ...monitor, serviceId: null };
   const alert = monitorAlert(monitor, open.title);
   const { route, action } = pickRoute(orderedRoutes(store), monitor.id, alert, false);
   if (route) {
@@ -171,6 +176,7 @@ function fireDefault(
       id: open.incidentId,
       title: open.title,
       severity: monitor.severity ?? MONITOR_INCIDENT_SEVERITY,
+      ...(monitor.serviceId && { serviceIds: [monitor.serviceId] }),
     },
     ctx,
   );
@@ -180,6 +186,7 @@ function fireDefault(
     id: open.alertId,
     fingerprint,
     monitorId: monitor.id,
+    ...(monitor.serviceId && { serviceId: monitor.serviceId }),
     status: "firing",
     firedAt: ctx.now,
     resolvedAt: null,
@@ -188,7 +195,13 @@ function fireDefault(
   const fired: AlertFired = {
     type: "alert.fired",
     subject: open.alertId,
-    data: { id: open.alertId, fingerprint, monitorId: monitor.id, incidentId: open.incidentId },
+    data: {
+      id: open.alertId,
+      fingerprint,
+      monitorId: monitor.id,
+      ...(monitor.serviceId && { serviceId: monitor.serviceId }),
+      incidentId: open.incidentId,
+    },
   };
   return {
     // The incident first: a consumer that sees the alert can already find what it points at.
@@ -215,6 +228,7 @@ function fireRouted(
     id: open.alertId,
     fingerprint: alert.dedupKey,
     monitorId: monitor.id,
+    ...(monitor.serviceId && { serviceId: monitor.serviceId }),
     status: "firing",
     firedAt: ctx.now,
     resolvedAt: null,
@@ -270,7 +284,11 @@ function fireRouted(
       title: open.title,
       severity,
       ...(action.typeId && { typeId: action.typeId }),
-      ...(action.serviceIds.length > 0 && { serviceIds: action.serviceIds }),
+      serviceIds:
+        monitor.serviceId &&
+        action.serviceIds.every((id) => v.id("svc")(id).ok && !store.get("services", id))
+          ? [monitor.serviceId]
+          : action.serviceIds,
     },
     ctx,
   );
@@ -307,6 +325,7 @@ function firedEvent(row: AlertRow): AlertFired {
       id: row.id,
       fingerprint: row.fingerprint,
       monitorId: row.monitorId,
+      ...(row.serviceId && { serviceId: row.serviceId }),
       incidentId: row.incidentId,
       outcome: row.outcome as Exclude<MonitorAlertOutcome, "dropped">,
       ...(row.routeId && { routeId: row.routeId }),
@@ -363,7 +382,13 @@ function rerouteMonitorAlert(
   const resolved: AlertResolved = {
     type: "alert.resolved",
     subject: row.id,
-    data: { id: row.id, monitorId: monitor.id, reason: "rerouted", quiet: true },
+    data: {
+      id: row.id,
+      monitorId: monitor.id,
+      ...(row.serviceId && { serviceId: row.serviceId }),
+      reason: "rerouted",
+      quiet: true,
+    },
   };
   // Declared as the monitors, as any incident a monitor opens.
   const fired = fireMonitorAlert(store, monitor, open, { ...ctx, actor: MONITOR_ACTOR });

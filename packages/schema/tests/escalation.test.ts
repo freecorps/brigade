@@ -4,6 +4,7 @@
 import { describe, expect, test } from "vite-plus/test";
 import {
   createMemoryStore,
+  previewEscalation,
   ESCALATION_ACTOR,
   MAX_ESCALATION_PAGES,
   MAX_PAGE_MISSES,
@@ -2023,4 +2024,60 @@ describe("a policy picked when declaring", () => {
     ).toMatchObject({ ok: true });
     expect(other.get("incidents", INC2)!.escalationPolicyId).toBeUndefined();
   });
+});
+
+describe("read-only policy preview", () => {
+  for (const scenario of ["repeat", "gap", "override", "once", "unreachable tail"]) {
+    test(scenario, () => {
+      const store = withPolicy({ repeat: 1, minSeverity: "sev2" });
+      const severity = scenario === "once" ? "sev4" : "sev1";
+      store.update("incidents", INC, { severity });
+      const at = Date.UTC(2026, 10, 1, 5, 57);
+      const schedule = store.get("schedules", SCH)!;
+      store.update("schedules", SCH, {
+        timeZone: "America/New_York",
+        layers: scenario === "gap" ? [] : schedule.layers,
+      });
+      if (scenario === "override")
+        store.insert("overrides", {
+          id: "cover",
+          scheduleId: SCH,
+          userId: "usr_bia",
+          start: at,
+          end: at + MINUTE,
+          createdBy: "usr_ana",
+          createdAt: T,
+        });
+      if (scenario === "unreachable tail") store.delete("members", "usr_eva");
+      const before = store.get("incidents", INC);
+      const steps = previewEscalation(store.get("escalation_policies", ESC)!, severity, at, {
+        schedules: store.scan("schedules"),
+        overrides: store.scan("overrides"),
+        members: store.scan("members"),
+        devices: store.scan("devices"),
+      });
+      expect(store.get("incidents", INC)).toEqual(before);
+      expect(store.scan("escalation_timers")).toEqual([]);
+      expect(store.scan("timeline")).toEqual([]);
+      expect(store.scan("deliveries")).toEqual([]);
+      expect(start(store, "system", at).ok).toBe(true);
+      while (run(store).nextAt !== null) expect(advance(store, run(store).nextAt!).ok).toBe(true);
+      const pages = steps.filter((step) => step.level === null || step.userIds.length);
+      expect(run(store).pages).toMatchObject(
+        pages.map(({ level, at, round, userIds }) => ({
+          level,
+          at,
+          round,
+          userIds: level === null ? [] : userIds,
+        })),
+      );
+      if (scenario === "override") expect(steps[0].missed[0].reason).toBe("no_devices");
+      if (scenario === "gap") expect(steps[0].missed[0].reason).toBe("nobody_on_call");
+      if (scenario === "once") expect(steps).toHaveLength(1);
+      else {
+        expect(steps.at(-1)?.userIds).toContain("usr_ana");
+        expect(steps.at(-1)?.commanderFirst).toBe(scenario === "unreachable tail");
+      }
+    });
+  }
 });

@@ -1505,6 +1505,18 @@
       }
     }
   ],
+  "preview_title": "Preview escalation",
+  "preview_start": "Start ({zone})",
+  "preview_severity": "Severity",
+  "preview_note": "Assumes an automated alert, current registrations and no acknowledgment or early delivery failure.",
+  "preview_once": "Below the threshold, only the first reachable level gets a page.",
+  "preview_interim": "A reachable incident commander gets the page first. Without one, these responders get it.",
+  "preview_fallback": "Fallback to all responders with phones",
+  "preview_skipped": "Skipped",
+  "preview_none": "No reachable phones",
+  "preview_invalid": "Choose a valid local time.",
+  "preview_override": "Override",
+  "preview_round": "Round {round}",
   "escalation_text": [
     {
       "declarations": [

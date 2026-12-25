@@ -10,7 +10,7 @@
 // policy's `minSeverity` pages its first level that reaches someone and ends there (`paged_once`).
 
 import type { Actor } from "./mutation.ts";
-import { isActive } from "./lifecycle.ts";
+import { isActive, type Severity } from "./lifecycle.ts";
 import { defineMutation, fail, ok, type DomainEvent, type MutationStore } from "./mutation.ts";
 import { escalatesAt, incidentPolicy } from "./policies.ts";
 import { onCallAt } from "./schedules.ts";
@@ -20,6 +20,10 @@ import type {
   EscalationMiss,
   EscalationPage,
   EscalationReason,
+  EscalationPolicyRow,
+  MemberRow,
+  OverrideRow,
+  ScheduleRow,
   IncidentRow,
 } from "./tables.ts";
 import { appendTimeline } from "./timeline.ts";
@@ -86,16 +90,45 @@ export function resolveLevel(
   at: number,
   aware: string | null,
 ): { userIds: string[]; missed: EscalationMiss[] } {
+  return planLevel(
+    {
+      member: (id) => store.get("members", id),
+      schedule: (id) => store.get("schedules", id),
+      overrides: store.scan("overrides"),
+      devices: new Set(store.scan("devices").map((device) => device.userId)),
+    },
+    level,
+    at,
+    aware,
+  );
+}
+
+type Directory = {
+  member(id: string): MemberRow | undefined;
+  schedule(id: string): ScheduleRow | undefined;
+  overrides: readonly OverrideRow[];
+  devices: ReadonlySet<string>;
+};
+
+type PreviewSource = { schedule: string | null; override: boolean };
+
+function planLevel(
+  directory: Directory,
+  level: EscalationLevel,
+  at: number,
+  aware: string | null,
+  sources?: Map<string, PreviewSource>,
+) {
   const userIds: string[] = [];
   const missed: EscalationMiss[] = [];
   const seen = new Set<string>();
-  const overrides = store.scan("overrides");
-  const devices = new Set(store.scan("devices").map((device) => device.userId));
+  const { overrides, devices } = directory;
   for (const target of level.targets) {
     let userId = target.id;
     let schedule: string | null = null;
+    let override = false;
     if (target.kind === "schedule") {
-      const row = store.get("schedules", target.id);
+      const row = directory.schedule(target.id);
       if (!row) {
         missed.push({
           userId: null,
@@ -117,20 +150,84 @@ export function resolveLevel(
       }
       userId = who.userId;
       schedule = row.name;
+      override = who.source.kind === "override";
     }
     if (seen.has(userId)) continue;
     seen.add(userId);
     const scheduleId = target.kind === "schedule" ? target.id : null;
-    const member = store.get("members", userId);
+    const member = directory.member(userId);
     if (!member || member.role === "viewer") {
       missed.push({ userId, reason: "not_a_member", scheduleId, schedule });
     } else if (devices.has(userId) || userId === aware) {
       userIds.push(userId);
+      sources?.set(userId, { schedule, override });
     } else {
       missed.push({ userId, reason: "no_devices", scheduleId, schedule });
     }
   }
   return { userIds, missed };
+}
+
+/** A system-triggered page with no ACK or early provider refusal. Public device summaries suffice. */
+export function previewEscalation(
+  policy: EscalationPolicyRow,
+  severity: Severity,
+  start: number,
+  snapshot: {
+    schedules: readonly ScheduleRow[];
+    overrides: readonly OverrideRow[];
+    members: readonly MemberRow[];
+    devices: readonly { userId: string }[];
+  },
+) {
+  const members = new Map(snapshot.members.map((member) => [member.id, member]));
+  const schedules = new Map(snapshot.schedules.map((schedule) => [schedule.id, schedule]));
+  const directory: Directory = {
+    member: (id) => members.get(id),
+    schedule: (id) => schedules.get(id),
+    overrides: snapshot.overrides,
+    devices: new Set(snapshot.devices.map((device) => device.userId)),
+  };
+  const steps: {
+    at: number;
+    round: number;
+    level: number | null;
+    commanderFirst?: boolean;
+    userIds: string[];
+    sources: Map<string, PreviewSource>;
+    missed: EscalationMiss[];
+  }[] = [];
+  let at = start;
+  const once = !escalatesAt(policy, severity);
+  for (let round = 0; round <= policy.repeat; round++) {
+    let reachedLast = false;
+    for (const [index, level] of policy.levels.entries()) {
+      const sources = new Map<string, PreviewSource>();
+      const resolved = planLevel(directory, level, at, null, sources);
+      steps.push({ at, round, level: index + 1, sources, ...resolved });
+      reachedLast = resolved.userIds.length > 0;
+      if (!reachedLast) continue;
+      if (once) return steps;
+      at += level.timeoutMinutes * MINUTE_MS;
+    }
+    // As in fire(), an unreachable tail falls back immediately, even with repeats left.
+    if (!reachedLast || round === policy.repeat) {
+      const userIds = snapshot.members
+        .filter((member) => member.role !== "viewer" && directory.devices.has(member.id))
+        .map((member) => member.id);
+      steps.push({
+        at,
+        round,
+        level: null,
+        commanderFirst: !reachedLast,
+        userIds,
+        sources: new Map(),
+        missed: [],
+      });
+      break;
+    }
+  }
+  return steps;
 }
 
 /**

@@ -20,6 +20,7 @@ import {
   XIcon,
 } from "lucide-react";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { PolicyPreview } from "@/components/policy-preview";
 import { CONFIRM_DESTRUCTIVE } from "@/components/monitor-form";
 import { useMember } from "@/components/session";
 import { Badge } from "@/components/ui/badge";
@@ -233,6 +234,7 @@ export function EscalationCard() {
                   overrides={overrides.rows}
                   members={members.rows}
                   now={now}
+                  ready={loaded && overrides.status === "ready"}
                   manage={manage}
                   onEdit={() => {
                     setRefused(null);
@@ -263,6 +265,7 @@ function PolicyItem({
   members,
   now,
   manage,
+  ready,
   onEdit,
 }: {
   row: EscalationPolicyRow;
@@ -270,6 +273,7 @@ function PolicyItem({
   overrides: readonly OverrideRow[];
   members: readonly MemberRow[];
   now: number;
+  ready: boolean;
   manage: boolean;
   onEdit: () => void;
 }) {
@@ -365,6 +369,9 @@ function PolicyItem({
             choice: `summary_${minSeverityChoice(row.minSeverity ?? null)}`,
           })}
         </p>
+      ) : null}
+      {ready ? (
+        <PolicyPreview policy={row} members={members} schedules={schedules} overrides={overrides} />
       ) : null}
     </>
   );

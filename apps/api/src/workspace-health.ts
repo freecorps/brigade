@@ -1,6 +1,7 @@
 import type { Auth } from "./auth.ts";
 import { within } from "./deadline.ts";
 import { workspaceEngine } from "./ember.ts";
+import { tickSweepAge } from "./ember-ticks.ts";
 import { emberMutation } from "./ember-workspace.ts";
 import { json } from "./member-route.ts";
 import { readRole } from "./members.ts";
@@ -48,7 +49,10 @@ export async function workspaceHealth(request: Request, env: Env, auth: () => Au
       3000,
       "workspace health",
     );
-    if (sample) return json({ engine, ...drainHealth(sample, Date.now()) }, 200, headers);
+    if (sample) {
+      const tickSweepAgeMs = engine === "ember" ? await tickSweepAge(env.DB, id) : undefined;
+      return json({ engine, ...drainHealth(sample, Date.now()), tickSweepAgeMs }, 200, headers);
+    }
   } catch {
     // A failed observation is unknown and cannot change the watchdog's verdict.
   }

@@ -49,6 +49,7 @@ test("every Brigade table is there, with the indexes the actor lookup uses", asy
     "status_slug",
     "status_subscriber",
     "takeover_notice",
+    "tick_sweep",
     "user",
     "verification",
     // migrations/0017_workspace_engine.sql (RFC 0016 "Data migration").

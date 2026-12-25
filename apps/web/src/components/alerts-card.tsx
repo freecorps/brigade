@@ -8,6 +8,7 @@ import {
   ALERT_SOURCE_NAME_MAX,
   applyMapping,
   pickRoute,
+  alertGroupKey,
   can,
   namesMonitor,
   ROUTE_ALL_MONITORS,
@@ -1619,7 +1620,8 @@ function RouteForm({
 
 // ---- Recent alerts -----------------------------------------------------------------------------------------------
 
-function Recent({ recent, sources, incidents, locale, now }: PanelProps) {
+function Recent(props: PanelProps) {
+  const { recent, sources, incidents, locale, now } = props;
   const rows = recent.slice(0, RECENT_SHOWN);
   return (
     <CardSection id="recent-alerts-title" className="pt-4" title={say("recent_title")}>
@@ -1631,6 +1633,8 @@ function Recent({ recent, sources, incidents, locale, now }: PanelProps) {
             <RecentRow
               key={row.id}
               row={row}
+              routes={props.routes}
+              catalog={props}
               source={sources.find((source) => source.id === row.sourceId)}
               incident={incidents.find((incident) => incident.id === row.incidentId)}
               locale={locale}
@@ -1645,12 +1649,16 @@ function Recent({ recent, sources, incidents, locale, now }: PanelProps) {
 
 function RecentRow({
   row,
+  routes,
+  catalog,
   source,
   incident,
   locale,
   now,
 }: {
   row: SourceAlertRow;
+  routes: readonly AlertRouteRow[];
+  catalog: Catalog;
   source: AlertSourceRow | undefined;
   incident: IncidentRow | undefined;
   locale: Locale;
@@ -1713,6 +1721,94 @@ function RecentRow({
         )}
         <span className="text-muted-foreground"> · {why}</span>
       </p>
+      <details className="text-xs [overflow-wrap:anywhere]">
+        <summary className="cursor-pointer py-2 font-medium text-primary">
+          {say("why_alert")}
+        </summary>
+        <AlertDecision
+          row={row}
+          routes={routes}
+          catalog={catalog}
+          locale={locale}
+          preview={!!source}
+        />
+      </details>
     </li>
+  );
+}
+
+function AlertDecision({
+  row,
+  routes,
+  catalog,
+  locale,
+  preview,
+}: {
+  row: SourceAlertRow;
+  routes: readonly AlertRouteRow[];
+  catalog: Catalog;
+  locale: Locale;
+  preview: boolean;
+}) {
+  const quiet = row.outcome === "suppressed" || row.outcome === "dropped";
+  const policy = row.policyId
+    ? (catalog.policies.find((one) => one.id === row.policyId)?.name ?? row.policyId)
+    : say("incident_policy");
+  // Repeats update the stored labels. Re-evaluate those labels only as a hypothetical fresh key.
+  const fresh =
+    preview && row.reason !== "capacity" && row.reason !== "malformed"
+      ? pickRoute(routes, row.sourceId, { ...row, status: "firing" }, false)
+      : null;
+  const group = fresh && alertGroupKey(fresh.route, fresh.action, row.labels);
+  return (
+    <div className="space-y-2 border-l-2 pl-3">
+      <dl className="grid gap-1 sm:grid-cols-[max-content_minmax(0,1fr)] sm:gap-x-4">
+        <dt className="text-muted-foreground">{say("alert_severity")}</dt>
+        <dd>{severityText(row.severity)}</dd>
+        <dt className="text-muted-foreground">{say("dedup")}</dt>
+        <dd className="font-mono">{row.dedupKey}</dd>
+        {row.groupKey && (
+          <>
+            <dt className="text-muted-foreground">{say("group_key")}</dt>
+            <dd className="font-mono">{row.groupKey}</dd>
+          </>
+        )}
+        {Object.keys(row.labels).length > 0 && (
+          <>
+            <dt className="text-muted-foreground">{say("normalized")}</dt>
+            <dd>
+              {Object.entries(row.labels).map(([key, value]) => (
+                <div key={key} className="font-mono">
+                  {key}={value}
+                </div>
+              ))}
+            </dd>
+          </>
+        )}
+        <dt className="text-muted-foreground">{say("route_policy")}</dt>
+        <dd>{quiet ? say("no_page") : policy}</dd>
+        <dt className="text-muted-foreground">{say("transition")}</dt>
+        <dd>
+          {say(`status_${row.status}`)} ·{" "}
+          {new Date(row.resolvedAt ?? row.firedAt).toLocaleString(locale)}
+        </dd>
+      </dl>
+      {row.status === "firing" && <p>{say("repeat_behavior")}</p>}
+      {fresh && (
+        <div className="border-t pt-2">
+          <p className="font-medium">{say("fresh_preview")}</p>
+          <p>
+            {fresh.route
+              ? [fresh.route.name, actionText(fresh.action, catalog)].join(" · ")
+              : say("preview_route_default")}
+          </p>
+          {group && (
+            <p>
+              {say("group_key")} · <code>{group}</code>
+            </p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }

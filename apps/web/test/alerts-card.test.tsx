@@ -173,6 +173,36 @@ const button = (container: HTMLElement, text: string) =>
   [...container.querySelectorAll("button")].find((one) => one.textContent === text)!;
 
 describe("AlertsPanel", () => {
+  test("a viewer can inspect the recorded group and preview a changed route without writing", () => {
+    const container = mount(
+      panel({
+        manage: false,
+        routes: [route("rte_1", "Quiet", 0, { action: { kind: "suppress" } })],
+        recent: [
+          alert("alt_1", {
+            groupKey: "rte_2:checkout",
+            labels: { service: "checkout" },
+            repeats: 3,
+          }),
+          alert("alt_2", {
+            status: "resolved",
+            resolvedAt: NOW,
+            outcome: "suppressed",
+            incidentId: null,
+          }),
+        ],
+      }),
+    );
+    const [active, ended] = container.querySelectorAll("details");
+    expect(active!.textContent).toContain("rte_2:checkout");
+    expect(active!.textContent).toContain("service=checkout");
+    expect(active!.textContent).toContain("Quiet · ");
+    expect(active!.textContent).toContain("Another firing");
+    expect(ended!.textContent).toContain("No page");
+    expect(ended!.textContent).not.toContain("Another firing");
+    expect(active!.querySelector("button")).toBeNull();
+  });
+
   test("lists sources, the default route and what each recent alert did", () => {
     const container = mount(
       panel({

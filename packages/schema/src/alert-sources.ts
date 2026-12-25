@@ -961,6 +961,17 @@ export function pickRoute(
     : { route: null, action: DEFAULT_ROUTE_ACTION, reason: "default" };
 }
 
+/** The same grouping identity in ingestion and the read-only routing preview. */
+export function alertGroupKey(
+  route: AlertRouteRow | null,
+  action: RouteAction,
+  labels: Record<string, string>,
+): string | null {
+  return action.kind === "group"
+    ? `${route?.id ?? "default"}:${labels[action.groupBy] ?? ""}`
+    : null;
+}
+
 // ---- Ingest ------------------------------------------------------------------------------------------------------
 
 const declaring = defineRegistry([declareIncident, setIncidentStatus, setIncidentSeverity]);
@@ -1680,10 +1691,7 @@ function fire(
     store.insert("source_alerts", row);
     return { events: [...events, firedEvent(row)] };
   }
-  const groupKey =
-    action.kind === "group"
-      ? `${route?.id ?? "default"}:${alert.labels[action.groupBy] ?? ""}`
-      : null;
+  const groupKey = alertGroupKey(route, action, alert.labels);
   if (groupKey !== null) {
     const holder = groupIncident(store, groupKey);
     if (holder) {

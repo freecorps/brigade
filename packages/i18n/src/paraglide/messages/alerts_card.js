@@ -170,6 +170,17 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "preview_sender_word" | "Sender's severity: {value}" |
 * | "preview_no_word" | "The sender gave no severity" |
 * | "preview_route" | "Route" |
+* | "why_alert" | "Why this alert" |
+* | "dedup" | "Deduplication key" |
+* | "group_key" | "Group key" |
+* | "normalized" | "Normalized labels" |
+* | "transition" | "Last transition" |
+* | "repeat_behavior" | "Another firing with this key updates this alert. A recovery ends it." |
+* | "fresh_preview" | "Preview for a new key with these labels" |
+* | "no_page" | "No page" |
+* | "route_policy" | "Route policy" |
+* | "incident_policy" | "Incident policy selection" |
+* | "alert_severity" | "Severity" |
 * | "preview_route_default" | "No route matches: it opens an incident at its own severity, paged through the default policy." |
 * | "mapping_reset" | "Use the sender's" |
 * | "mapping_save_failed" | "Couldn't save the title and severity. Try again." |
@@ -342,6 +353,17 @@ export const alerts_card = /** @type {((inputs: Alerts_CardInputs, options?: { l
 		if (i?.part === "preview_sender_word") return /** @type {LocalizedString} */ (`Severidade do remetente: ${i?.value}`);
 		if (i?.part === "preview_no_word") return /** @type {LocalizedString} */ (`O remetente não deu severidade`);
 		if (i?.part === "preview_route") return /** @type {LocalizedString} */ (`Rota`);
+		if (i?.part === "why_alert") return /** @type {LocalizedString} */ (`Por que este alerta?`);
+		if (i?.part === "dedup") return /** @type {LocalizedString} */ (`Chave de deduplicação`);
+		if (i?.part === "group_key") return /** @type {LocalizedString} */ (`Chave de agrupamento`);
+		if (i?.part === "normalized") return /** @type {LocalizedString} */ (`Rótulos normalizados`);
+		if (i?.part === "transition") return /** @type {LocalizedString} */ (`Última transição`);
+		if (i?.part === "repeat_behavior") return /** @type {LocalizedString} */ (`Outra ocorrência com esta chave atualiza o alerta. A recuperação o encerra.`);
+		if (i?.part === "fresh_preview") return /** @type {LocalizedString} */ (`Prévia para uma nova chave com estes rótulos`);
+		if (i?.part === "no_page") return /** @type {LocalizedString} */ (`Sem chamado`);
+		if (i?.part === "route_policy") return /** @type {LocalizedString} */ (`Política da rota`);
+		if (i?.part === "incident_policy") return /** @type {LocalizedString} */ (`Seleção de política do incidente`);
+		if (i?.part === "alert_severity") return /** @type {LocalizedString} */ (`Severidade`);
 		if (i?.part === "preview_route_default") return /** @type {LocalizedString} */ (`Nenhuma rota combina: abre um incidente com a própria severidade, chamando pela política padrão.`);
 		if (i?.part === "mapping_reset") return /** @type {LocalizedString} */ (`Usar o do remetente`);
 		if (i?.part === "mapping_save_failed") return /** @type {LocalizedString} */ (`Não foi possível salvar o título e a severidade. Tente de novo.`);
@@ -508,6 +530,17 @@ export const alerts_card = /** @type {((inputs: Alerts_CardInputs, options?: { l
 		if (i?.part === "preview_sender_word") return /** @type {LocalizedString} */ (`Sender's severity: ${i?.value}`);
 		if (i?.part === "preview_no_word") return /** @type {LocalizedString} */ (`The sender gave no severity`);
 		if (i?.part === "preview_route") return /** @type {LocalizedString} */ (`Route`);
+		if (i?.part === "why_alert") return /** @type {LocalizedString} */ (`Why this alert`);
+		if (i?.part === "dedup") return /** @type {LocalizedString} */ (`Deduplication key`);
+		if (i?.part === "group_key") return /** @type {LocalizedString} */ (`Group key`);
+		if (i?.part === "normalized") return /** @type {LocalizedString} */ (`Normalized labels`);
+		if (i?.part === "transition") return /** @type {LocalizedString} */ (`Last transition`);
+		if (i?.part === "repeat_behavior") return /** @type {LocalizedString} */ (`Another firing with this key updates this alert. A recovery ends it.`);
+		if (i?.part === "fresh_preview") return /** @type {LocalizedString} */ (`Preview for a new key with these labels`);
+		if (i?.part === "no_page") return /** @type {LocalizedString} */ (`No page`);
+		if (i?.part === "route_policy") return /** @type {LocalizedString} */ (`Route policy`);
+		if (i?.part === "incident_policy") return /** @type {LocalizedString} */ (`Incident policy selection`);
+		if (i?.part === "alert_severity") return /** @type {LocalizedString} */ (`Severity`);
 		if (i?.part === "preview_route_default") return /** @type {LocalizedString} */ (`No route matches: it opens an incident at its own severity, paged through the default policy.`);
 		if (i?.part === "mapping_reset") return /** @type {LocalizedString} */ (`Use the sender's`);
 		if (i?.part === "mapping_save_failed") return /** @type {LocalizedString} */ (`Couldn't save the title and severity. Try again.`);

@@ -20,6 +20,7 @@ import {
   normalizeAlerts,
   parseAlertSourceToken,
   pickRoute,
+  alertGroupKey,
   queries,
   quietAlerts,
   alertIssues,
@@ -474,6 +475,46 @@ describe("ingesting alerts", () => {
       incidentId: incident!.id,
     });
   });
+
+  test.each(["default", "group", "suppress"])(
+    "preview matches %s ingestion without writing a row",
+    (kind) => {
+      const db = store();
+      const source = createSource(db);
+      if (kind !== "default")
+        createRoute(
+          db,
+          {},
+          kind === "suppress"
+            ? { kind }
+            : {
+                kind,
+                groupBy: "service",
+                severity: null,
+                typeId: null,
+                serviceIds: [],
+                policyId: null,
+              },
+        );
+      const input = firing();
+      const { route, action, reason } = pickRoute(db.scan("alert_routes"), source, input, false);
+      const groupKey = alertGroupKey(route, action, input.labels);
+      expect(alertRows(db)).toEqual([]);
+      expect(incidents(db)).toEqual([]);
+      ingest(db, source, [input]);
+      expect(types(ingest(db, source, [input], T + 2000))).toEqual([]);
+      expect(alertRows(db)[0]).toMatchObject({
+        routeId: route?.id ?? null,
+        groupKey,
+        reason,
+        repeats: 1,
+        outcome: kind === "suppress" ? "suppressed" : "opened",
+      });
+      ingest(db, source, [firing({ status: "resolved" })], T + 3000);
+      expect(alertRows(db)[0]?.status).toBe("resolved");
+      expect(incidents(db)).toHaveLength(kind === "suppress" ? 0 : 1);
+    },
+  );
 
   test("a dedup storm pages once: repeats update the alert, with no event", () => {
     const db = store();

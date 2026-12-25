@@ -1,6 +1,7 @@
 // Follow-ups, postmortems and exports (RFC 0013): who may change them, the caps, the timeline entries and events,
 // the postmortem's conflict check and AI draft states, and what an export file holds.
 import { describe, expect, test } from "vite-plus/test";
+import { issueTracker } from "./issue-tracker.ts";
 import {
   AI_ACTOR,
   AI_DRAFT_STALE_MS,
@@ -23,6 +24,7 @@ import {
   MAX_LISTED_EXPORTS,
   MEMBERS_ACTOR,
   mutations,
+  nextReminderAt,
   POSTMORTEM_REVISIONS_KEPT,
   postmortemRevisions,
   restoredSections,
@@ -775,5 +777,116 @@ describe("exports", () => {
       ok: false,
       error: { code: "forbidden" },
     });
+  });
+});
+// Test-only handoff, RFC 0013. Select a line from a human-reviewed revision, never from a generated draft.
+describe("reviewed action handoff", () => {
+  const choice = {
+    revision: 1,
+    line: 1,
+    ownerId: "usr_caio",
+    dueDate: "2026-11-02",
+    reminderAt: "2026-11-02T09:00:00Z",
+  };
+  function review() {
+    const store = shard();
+    expect(run(store, "workspace.setAiDrafts", { enabled: false }).ok).toBe(true);
+    const followUps = "Add a dashboard\nLimit retries";
+    expect(
+      run(
+        store,
+        "postmortem.save",
+        {
+          id: INC,
+          sections: sections({ followUps }),
+          baseRevision: 0,
+          baseUpdatedAt: 0,
+        },
+        responder,
+      ).ok,
+    ).toBe(true);
+    return store;
+  }
+
+  function confirm(
+    store: MutationStore,
+    selected: typeof choice,
+    accepted: boolean,
+    context = responder,
+  ) {
+    if (!accepted) return null;
+    const report = store.get("postmortems", INC);
+    const title = report?.sections.followUps?.split("\n")[selected.line];
+    if (!title || report?.revision !== selected.revision) return null;
+    const { ownerId, dueDate, reminderAt } = selected;
+    const action = { id: FUP, title, ownerId, dueDate };
+    const created = run(
+      store,
+      "followUp.create",
+      { ...action, incidentId: INC, link: null },
+      context,
+    );
+    if (!created.ok) return null;
+    return { action, reminderAt, source: [INC, selected.revision, selected.line, FUP].join(":") };
+  }
+
+  test("declining, a stale review and a reader leave nothing to export", () => {
+    const store = review();
+    expect(confirm(store, choice, false)).toBeNull();
+    expect(confirm(store, { ...choice, revision: 0 }, true)).toBeNull();
+    expect(confirm(store, choice, true, viewer)).toBeNull();
+    expect(store.scan("follow_ups")).toHaveLength(0);
+    expect(store.get("postmortems", INC)?.draft).toBeNull();
+  });
+
+  test("retry after a lost reply links one ticket, then tracks an edit and completion", () => {
+    const store = review();
+    const { action, reminderAt, source } = confirm(store, choice, true)!;
+    expect(action.title).toBe("Limit retries");
+    expect(confirm(store, choice, true)).toBeNull();
+    expect(nextReminderAt(store, T)).toBe(Date.parse(reminderAt));
+    const tracker = issueTracker();
+    try {
+      const sync = (loseReply = false) => {
+        const row = store.get("follow_ups", action.id)!;
+        const issue = tracker.upsert(
+          source,
+          row.title,
+          row.status === "done" ? "Closed" : "Open",
+          reminderAt,
+        );
+        if (loseReply) throw new Error("Response lost");
+        const link = "https://tracker.example.com/tktview/" + issue;
+        if (!row.link) {
+          const { id, title, ownerId, dueDate } = row;
+          expect(
+            run(store, "followUp.update", { id, title, ownerId, dueDate, link }, responder).ok,
+          ).toBe(true);
+        }
+        return link;
+      };
+      expect(() => sync(true)).toThrow("Response lost");
+      expect(store.get("follow_ups", FUP)?.link).toBeNull();
+      const link = sync();
+      expect(store.get("follow_ups", FUP)).toMatchObject({ ...action, link });
+      expect(tracker.list()).toEqual([
+        expect.objectContaining({ source, title: action.title, status: "Open", reminderAt }),
+      ]);
+      const title = "Limit retries to three";
+      expect(run(store, "followUp.update", { ...action, title, link }, responder).ok).toBe(true);
+      expect(sync()).toBe(link);
+      expect(run(store, "followUp.setStatus", { id: FUP, status: "done" }, responder).ok).toBe(
+        true,
+      );
+      expect(sync()).toBe(link);
+      expect(tracker.list()).toEqual([
+        expect.objectContaining({ source, title, status: "Closed" }),
+      ]);
+      expect(nextReminderAt(store, T)).toBeNull();
+      expect(store.scan("ai_drafts")).toHaveLength(0);
+      expect(timelineKinds(store)).toEqual(["started", "added", "edited", "edited", "done"]);
+    } finally {
+      tracker.close();
+    }
   });
 });

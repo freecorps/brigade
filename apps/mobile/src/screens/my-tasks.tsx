@@ -27,7 +27,7 @@ export function MyTasks() {
   const online = useConnectionState() === "open";
   const [limit, setLimit] = useState(PAGE);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string[]>([]);
 
   useEffect(() => {
     const restored = currentSync()?.restored;
@@ -42,9 +42,9 @@ export function MyTasks() {
 
   const toggle = async (row: FollowUpRow) => {
     setError("");
-    setSaving(row.id);
+    setSaving(ids=>[...ids,row.id]);
     const result = await change({ id: row.id, status: row.status === "done" ? "open" : "done" });
-    setSaving(null);
+    setSaving(ids=>ids.filter(id=>id!==row.id));
     if (!result.ok)
       setError(label("change_failed", "", mutationErrorReason(result.error.code), row.title));
   };
@@ -56,7 +56,7 @@ export function MyTasks() {
       ? label("load_failed", "", queryErrorReason(tasks.error?.code))
       : tasks.status === "loading"
         ? label("loading")
-        : tasks.pending || saving
+        : tasks.pending || saving.length
           ? pending
           : !rows.some((row) => row.status === "open")
             ? label("open_empty")
@@ -107,13 +107,13 @@ export function MyTasks() {
                 <Text numberOfLines={2}>{incident}</Text>
               </ListItem>
               {can(role, "incident:update") ? (
-                <ListItem onPress={saving || tasks.pending ? undefined : () => void toggle(row)}>
+                <ListItem onPress={saving.includes(row.id) ? undefined : () => void toggle(row)}>
                   <Text
                     textStyle={{
-                      color: saving || tasks.pending ? colors.mutedForeground : colors.primary,
+                      color: saving.includes(row.id) ? colors.mutedForeground : colors.primary,
                     }}
                   >
-                    {saving === row.id ? pending : done ? m.tasks_reopen() : m.tasks_done()}
+                    {saving.includes(row.id) ? pending : done ? m.tasks_reopen() : m.tasks_done()}
                   </Text>
                 </ListItem>
               ) : null}

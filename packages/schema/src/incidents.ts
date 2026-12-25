@@ -547,6 +547,7 @@ export const assignIncidentRole = defineMutation({
   args: v.object({
     id: incidentId,
     role: v.string({ min: 1, max: ROLE_ID_MAX }),
+    expected: v.omittable(v.nullable(v.string({ min: 1, max: 64 }))),
     // Better Auth user ids (`usr_<ULID>`), or the local dev actor's; membership is the real check.
     userId: v.nullable(v.string({ min: 1, max: 64 })),
   }),
@@ -561,6 +562,9 @@ export const assignIncidentRole = defineMutation({
     const userId: string | null = args.userId;
     const roles = { ...incident.roles };
     const from = roles[role] ?? null;
+    if (args.expected !== undefined && args.expected !== from) {
+      return fail("conflict", "Role holder changed");
+    }
     if (from === userId) {
       return fail("conflict", userId ? "Already holds the role" : "Nobody holds the role");
     }

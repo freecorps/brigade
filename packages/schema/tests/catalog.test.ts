@@ -795,3 +795,35 @@ describe("the policy an incident's pages use", () => {
     expect(store.get("incidents", INC)!.escalation).toMatchObject({ policyId: ESC });
   });
 });
+
+test("a stale phone cannot replace a newer handoff, service, type or field", () => {
+  const store = catalog();
+  declare(store);
+  const edits = [
+    [
+      "incident.assignRole",
+      { role: "commander", userId: "usr_eva", expected: null },
+      { userId: "usr_bia" },
+    ],
+    ["incident.setType", { typeId: TYP, expected: null }, { typeId: null }],
+    ["incident.setServices", { serviceIds: [SVC], expected: [] }, { serviceIds: [SVC2] }],
+    ["incident.setField", { fieldId: FLD_NUM, value: 0, expected: null }, { value: 2 }],
+  ] as const;
+  for (const [mutation, args, stale] of edits) {
+    const before = entries(store).length;
+    const first = { id: INC, ...args };
+    expect(run(store, mutation, first, ctx("usr_duda", "viewer"))).toMatchObject({
+      ok: false,
+      error: { code: "forbidden" },
+    });
+    expect(run(store, mutation, first, responder)).toMatchObject({
+      ok: true,
+      events: [expect.anything()],
+    });
+    expect(run(store, mutation, { ...first, ...stale }, owner)).toMatchObject({
+      ok: false,
+      error: { code: "conflict" },
+    });
+    expect(entries(store)).toHaveLength(before + 1);
+  }
+});

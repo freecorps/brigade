@@ -20,7 +20,8 @@ import { getLocale, experimentalStaticLocale } from '../runtime.js';
 * | "signing_out" | "Signing out…" |
 * | "pages" | "Pages on this phone" |
 * | "pages_pending" | "Setting up…" |
-* | "pages_on" | "On" |
+* | "pages_on" | "Phone registered" |
+* | "pages_direct" | "No relay. Test direct delivery." |
 * | "pages_off" | "Notifications are off. Turn them on in Settings to be paged here." |
 * | "pages_unsupported" | "Not on this phone yet" |
 * | "pages_foreign" | "This instance pages through its own app, not this one. Install your company's app to be paged." |
@@ -63,7 +64,8 @@ export const mobile_session = /** @type {((inputs: Mobile_SessionInputs, options
 		if (i?.part === "signing_out") return /** @type {LocalizedString} */ (`Saindo…`);
 		if (i?.part === "pages") return /** @type {LocalizedString} */ (`Chamados neste telefone`);
 		if (i?.part === "pages_pending") return /** @type {LocalizedString} */ (`Configurando…`);
-		if (i?.part === "pages_on") return /** @type {LocalizedString} */ (`Ativados`);
+		if (i?.part === "pages_on") return /** @type {LocalizedString} */ (`Telefone registrado`);
+		if (i?.part === "pages_direct") return /** @type {LocalizedString} */ (`Sem relay. Teste o envio direto.`);
 		if (i?.part === "pages_off") return /** @type {LocalizedString} */ (`As notificações estão desativadas. Ative-as nos Ajustes para receber chamados aqui.`);
 		if (i?.part === "pages_unsupported") return /** @type {LocalizedString} */ (`Ainda não neste telefone`);
 		if (i?.part === "pages_foreign") return /** @type {LocalizedString} */ (`Esta instância envia chamados pelo app próprio dela, não por este. Instale o app da sua empresa para receber chamados.`);
@@ -100,7 +102,8 @@ export const mobile_session = /** @type {((inputs: Mobile_SessionInputs, options
 		if (i?.part === "signing_out") return /** @type {LocalizedString} */ (`Signing out…`);
 		if (i?.part === "pages") return /** @type {LocalizedString} */ (`Pages on this phone`);
 		if (i?.part === "pages_pending") return /** @type {LocalizedString} */ (`Setting up…`);
-		if (i?.part === "pages_on") return /** @type {LocalizedString} */ (`On`);
+		if (i?.part === "pages_on") return /** @type {LocalizedString} */ (`Phone registered`);
+		if (i?.part === "pages_direct") return /** @type {LocalizedString} */ (`No relay. Test direct delivery.`);
 		if (i?.part === "pages_off") return /** @type {LocalizedString} */ (`Notifications are off. Turn them on in Settings to be paged here.`);
 		if (i?.part === "pages_unsupported") return /** @type {LocalizedString} */ (`Not on this phone yet`);
 		if (i?.part === "pages_foreign") return /** @type {LocalizedString} */ (`This instance pages through its own app, not this one. Install your company's app to be paged.`);

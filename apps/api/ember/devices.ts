@@ -14,6 +14,7 @@ import {
   type EmberStore,
 } from "@freecorps/brigade-schema";
 import type { DeviceRegisterResult } from "../src/workspace.ts";
+import { sessionTarget } from "../src/paging.ts";
 import { EMBER_MEMBER_REPAIR_DELAY_MS, fenceGen } from "./members.ts";
 import { emberWorkspace } from "./shard-facade.ts";
 import { run, touchDevice, workspaceLimits, type MutateResult } from "./workspace.ts";
@@ -27,6 +28,16 @@ export type DeviceRegisterAnswer =
   | DeviceRegisterResult
   | { ok: false; code: "gone"; gen: number }
   | { ok: false; code: "forbidden"; heldBy?: string };
+
+export const testTarget = internalMutationGeneric({
+  args: { workspaceId: v.string(), user: v.string(), session: v.string(), id: v.string() },
+  handler: (ctx, { workspaceId, user, session, id }) => {
+    const { shard } = emberWorkspace(ctx as MutationCtx);
+    if (shard.workspace() !== workspaceId) return null;
+    const device = shard.store.get("devices", id);
+    return sessionTarget(device, user, session);
+  },
+});
 
 function runIn(
   ctx: MutationCtx,

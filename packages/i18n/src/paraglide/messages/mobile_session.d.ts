@@ -17,7 +17,8 @@ export type Mobile_SessionInputs = {
 * | "signing_out" | "Signing out…" |
 * | "pages" | "Pages on this phone" |
 * | "pages_pending" | "Setting up…" |
-* | "pages_on" | "On" |
+* | "pages_on" | "Phone registered" |
+* | "pages_direct" | "No relay. Test direct delivery." |
 * | "pages_off" | "Notifications are off. Turn them on in Settings to be paged here." |
 * | "pages_unsupported" | "Not on this phone yet" |
 * | "pages_foreign" | "This instance pages through its own app, not this one. Install your company's app to be paged." |

@@ -9,6 +9,7 @@
 
 import {
   parseOrigin,
+  parseReceipt,
   sealPush,
   sealPushV2,
   type PushContent,
@@ -1072,6 +1073,27 @@ function sealerFor(
   return { v2: false, seal: (content) => sealPush(target.publicKey, content) };
 }
 
+/** A self-test carries no ACK destination, call or critical alert. Reuse the regular delivery routes. */
+export async function testPush(
+  env: NotifyEnv,
+  send: Fetch,
+  workspace: string,
+  target: PageTarget,
+  test: PushContent,
+) {
+  const receipts = receiptUrl(env.DASHBOARD_URL);
+  if (!parseReceipt({ url: receipts, token: target.receipt })) {
+    return { ok: false, reason: "not_configured" } as const;
+  }
+  const routes = await relayRoutes(env, send);
+  // APNs enables the direct route, but Android still needs FCM or one of the relay routes.
+  if (target.platform === "android" && !env.FCM_SERVICE_ACCOUNT?.trim()) delete routes.direct;
+  const origin = env.DASHBOARD_URL ? parseOrigin(env.DASHBOARD_URL) : undefined;
+  const plan = { urgency: "high" as const, test, id: "brigade-test" };
+  const sent = await pushOne(workspace, plan, target, routes, origin, receipts, undefined);
+  return sent.outcome;
+}
+
 /**
  * Seals and sends one device's push; classifies the relay's answer. A device with a relay handle goes to `/v1/send`
  * when the instance key is set; one with a raw token to `/send` when the send token is; a device with both (an
@@ -1082,7 +1104,7 @@ function sealerFor(
  */
 async function pushOne(
   workspaceId: string,
-  plan: Extract<PagePlan, { send: true }>,
+  plan: Extract<PagePlan, { send: true }> | { urgency: "high"; test: PushContent; id: string },
   target: PageTarget,
   routes: RelayRoutes,
   origin: string | undefined,
@@ -1137,21 +1159,23 @@ async function pushOne(
     return failed("not_configured", "not_configured");
   }
 
-  const { incident } = plan;
-  const content: PushContent = {
-    // Codes, not words, so the title needs no locale; the body is the incident's own title.
-    title: [incident.severity.toUpperCase(), formatIncidentNumber(incident.number)]
-      .filter(Boolean)
-      .join(" · "),
-    body: incident.title,
-    incident: incident.id,
-    // For the notification's Acknowledge action (RFC 0004 "Clients").
-    workspace: workspaceId,
-  };
+  const content: PushContent =
+    "test" in plan
+      ? plan.test
+      : {
+          // Codes, not words, so the title needs no locale; the body is the incident's own title.
+          title: [plan.incident.severity.toUpperCase(), formatIncidentNumber(plan.incident.number)]
+            .filter(Boolean)
+            .join(" · "),
+          body: plan.incident.title,
+          incident: plan.incident.id,
+          // For the notification's Acknowledge action (RFC 0004 "Clients").
+          workspace: workspaceId,
+        };
   const receipt: PushReceipt | undefined =
     receipts && target.receipt ? { url: receipts, token: target.receipt } : undefined;
   const sealer = sealerFor(target, origin);
-  const ttlSeconds = PUSH_TTL_SECONDS[plan.urgency];
+  const ttlSeconds = "test" in plan ? 60 : PUSH_TTL_SECONDS[plan.urgency];
   let envelope: PushEnvelope;
   try {
     envelope = await sealer.seal(
@@ -1186,7 +1210,7 @@ async function pushOne(
         urgency: plan.urgency,
         // A redelivered page replaces the one on screen instead of stacking; a lower-urgency push never replaces a
         // page (RFC 0006 "Offline phones"; the shard also holds it back while the page may be undelivered).
-        collapseId: collapseIdOf(incident.id, plan.urgency),
+        collapseId: collapseIdOf("test" in plan ? plan.id : plan.incident.id, plan.urgency),
         // Rings through silent mode (RFC 0006 "Critical Alerts"); only sent when true.
         ...(critical ? { critical: true } : {}),
         // What a version 2 envelope sealed as its `exp`; the relay's default otherwise.
@@ -1194,7 +1218,7 @@ async function pushOne(
       }),
     );
   const attempt = async (via: RelayRoute): Promise<RelayResult> => {
-    const critical = sendsCritical(plan, target);
+    const critical = !("test" in plan) && sendsCritical(plan, target);
     let result = await alert(via, critical);
     // The fallback: a Critical Alert the relay (400) or APNs (its 400, in a 502) refuses as a request goes out at
     // once as the time-sensitive page every phone gets, so asking for more never costs the page. A token APNs says

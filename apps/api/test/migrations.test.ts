@@ -31,6 +31,7 @@ test("every Brigade table is there, with the indexes the actor lookup uses", asy
     "invitation_send",
     "member",
     "organization",
+    "page_test",
     "rateLimit",
     "session",
     // migrations/0012_session_end.sql (RFC 0004 "Session revocation").

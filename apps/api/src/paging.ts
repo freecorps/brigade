@@ -356,6 +356,11 @@ export function sendsCritical(
 
 const rank = (severity: Severity) => ["sev1", "sev2", "sev3", "sev4"].indexOf(severity);
 
+/** A diagnostic may only target a phone registered by this exact login. */
+export function sessionTarget(device: DeviceRow | undefined | null, user: string, session: string) {
+  return device?.userId === user && device.sessionId === session ? targetOf(device) : null;
+}
+
 /** What the notifier needs of one registered device; a handle's fields only when it has one. */
 function targetOf(device: DeviceRow): PageTarget {
   const { id, userId, platform, environment, pushToken, voipToken, publicKey } = device;

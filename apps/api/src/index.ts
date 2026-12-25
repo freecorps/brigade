@@ -100,6 +100,7 @@ import {
 import { forgetSessionEnd, recordSessionEnd, sweepSessionEnds } from "./session-end.ts";
 import { within } from "./deadline.ts";
 import { DEVICES_REGISTER_PATH, registerDevices } from "./device-route.ts";
+import { pageTest, testReceipt } from "./page-test.ts";
 import { workspaceAlerts } from "./ember-alerts.ts";
 import { workspaceMonitors } from "./ember-monitors.ts";
 import { APP_SIGN_IN_PATH, appSignInRoute, pruneAppSignIns } from "./app-sign-in.ts";
@@ -356,6 +357,7 @@ export default {
     const heartbeat = HEARTBEAT_PATH.exec(pathname)?.[1];
     if (heartbeat !== undefined) return receiveHeartbeat(request, env, heartbeat);
     if (pathname === DEVICES_REGISTER_PATH) return registerDevices(request, env, auth);
+    if (pathname === "/devices/test") return pageTest(request, env, auth);
     // Signing in to the app with a QR code from the dashboard (RFC 0015 section 6, src/app-sign-in.ts).
     const appSignIn = appSignInRoute(request, env as Env & NotifyEnv, auth, pathname);
     if (appSignIn) return appSignIn;
@@ -1753,6 +1755,10 @@ export async function receiveReceipt(request: Request, env: Env): Promise<Respon
     token = Reflect.get(Object(JSON.parse(text)), "token");
   } catch {
     return json({ error: "invalid_body" }, 400);
+  }
+  if (typeof token === "string" && /^test\.[a-f0-9]{64}$/.test(token)) {
+    if (!(await receiptAllowed(env, "test", request))) return json({ error: "rate_limited" }, 429);
+    return testReceipt(env.DB, token);
   }
   const workspace = receiptWorkspace(token);
   if (workspace === undefined) return json({ error: "invalid" }, RECEIPT_STATUS.invalid);

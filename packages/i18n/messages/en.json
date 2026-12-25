@@ -1,5 +1,18 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "web_update_state": [
+    {
+      "declarations": ["input state"],
+      "selectors": ["state"],
+      "match": {
+        "state=queued": "Incident update queued in this tab. Waiting for the server.",
+        "state=temporary": "Keep this tab open. Brigade could not save the update for a reload.",
+        "state=expired": "A saved update expired. Check the timeline before posting again.",
+        "state=refused": "A saved update was refused. Check the timeline and your access.",
+        "state=*": "Server confirmed the saved update."
+      }
+    }
+  ],
   "tasks_title": "My tasks",
   "tasks_recent": "Completed in the last 30 days",
   "tasks_done": "Mark done",

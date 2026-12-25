@@ -391,6 +391,11 @@ describe("/ember", () => {
       headers: { Cookie: cookie },
     });
     expect(minted.status).toBe(200);
+    const stale = await api(`/ember-token/${workspaceId}`, {
+      method: "POST",
+      headers: { Cookie: cookie, "X-Brigade-Session": "other" },
+    });
+    expect(stale.status).toBe(401);
     const { token, shard } = (await minted.json()) as { token: string; shard: string };
     expect(shard).toBe(workspaceShard(workspaceId));
     const call = (kind: "query" | "mutation", fn: string, args: unknown, bearer = token) =>

@@ -63,8 +63,8 @@ vi.mock("../src/lib/workspaces", async (original) => {
   };
 });
 vi.mock("../src/sync-client", () => ({
-  get syncClient() {
-    return client;
+  workspaceClient() {
+    return { client, queue: { snapshot: () => undefined, subscribe: () => () => {} } };
   },
 }));
 

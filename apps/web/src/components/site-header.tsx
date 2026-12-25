@@ -1,3 +1,4 @@
+import { forgetClient } from "@/sync-client";
 import { isLocale, locales, m, type Locale } from "@freecorps/brigade-i18n";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -263,6 +264,7 @@ export function AccountMenu({
     setFailed(false);
     const done = await signOutDashboard();
     if (done) {
+      forgetClient();
       // A full load: it drops the tab's sync client, its socket and every row it held for this member.
       window.location.assign("/sign-in");
       return;

@@ -760,3 +760,12 @@ detail, timeline and directory open, a rename re-evaluates the list and detail (
 candidates), skipping the timeline and 100, 500 or 1,000 unrelated member candidates. Across 51
 renames per synthetic directory in Node with the in-process Ember server, synchronous p95 fell
 from 0.70/2.05/3.07 ms to 0.57/1.11/1.75 ms. Entry-level handset measurements remain open.
+
+The dashboard saves only unconfirmed `incident.postUpdate` records in sessionStorage, keyed by
+tab client, signed-in user, session and workspace. A restored record keeps its mid. Restoration
+checks the current role and discards records older than 24 hours. The gate needs a fresh
+session and membership before loading after a reload, so a cold start offline waits for
+connectivity. A blocked write leaves the online client running and warns against reloading.
+Sign-out clears the tab's queues. On token refresh the Worker checks the tab's expected session
+against the cookie to prevent replay after another tab signs into a different account. Deploy
+the Worker first. Acknowledgements stay in memory and the dashboard waits for the shard's row.

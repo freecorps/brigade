@@ -65,8 +65,8 @@ vi.mock("../src/lib/workspaces", async (original) => {
   };
 });
 vi.mock("../src/sync-client", () => ({
-  get syncClient() {
-    return client;
+  workspaceClient() {
+    return { client, queue: { snapshot: () => undefined, subscribe: () => () => {} } };
   },
 }));
 
@@ -514,8 +514,8 @@ test("Acknowledge stops paging from the web: at once, then says who acknowledged
   const ack = $$("button", header).find((button) => button.textContent === "Acknowledge");
   expect(header.textContent).toContain("Stops paging");
   await click(ack);
-  // Optimistic: the line shows before the shard confirms.
-  expect(header.textContent).toContain("Acknowledged by You");
+  // The old adapter supplies an optimistic row. Wait for confirmation even there.
+  expect(header.textContent).not.toContain("Acknowledged by You");
   expect($$("button", header).some((button) => button.textContent === "Acknowledge")).toBe(false);
   await view.flush();
   expect(view.sentMutations()).toEqual([expect.objectContaining({ name: "incident.ack" })]);

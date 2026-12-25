@@ -274,7 +274,7 @@ function Incident({ row, why, pending }: { row: IncidentRow; why?: string; pendi
       `role/${role.id}`,
     );
   const [ackRefused, setAckRefused] = useState<string | null>(null);
-  // Optimistic like every change here: the row says who acknowledged at once; a refusal puts it back and says why.
+  // The dashboard waits for the server before showing who stopped paging.
   const onAck = () => {
     setAckRefused(null);
     setBusy((current) => adjustBusy(current, ["ack"], 1));
@@ -409,7 +409,7 @@ function Incident({ row, why, pending }: { row: IncidentRow; why?: string; pendi
               {m.incident_ack({ part: "hint", name: "", time: "", reason: "" })}
             </p>
           </div>
-        ) : acked ? (
+        ) : acked && confirmedAck ? (
           <p className="flex items-start gap-2 text-sm font-medium">
             <BellOffIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span className="min-w-0 [overflow-wrap:anywhere]">

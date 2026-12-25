@@ -21,9 +21,9 @@ import { Field, FormError } from "@/components/ui/field";
 import { authClient, checkWorkspaceName, createWorkspace, openWorkspace } from "@/lib/auth";
 import { usePageTitle } from "@/lib/page-title";
 import type { IncidentReturn } from "@/lib/incident-return";
-import { setSyncActor } from "@/lib/sync";
+import { UpdateStatus } from "./update-status";
 import { useWorkspaces, type Membership } from "@/lib/workspaces";
-import { syncClient } from "@/sync-client";
+import { workspaceClient } from "@/sync-client";
 
 /**
  * What the dashboard needs before it renders: a session (else the sign-in page), an active workspace (else the
@@ -91,7 +91,11 @@ export function RequireWorkspace({
     );
   }
   return (
-    <ActiveWorkspace userId={userId} workspace={workspaces.active}>
+    <ActiveWorkspace
+      sessionId={session.data.session.id}
+      userId={userId}
+      workspace={workspaces.active}
+    >
       {children}
     </ActiveWorkspace>
   );
@@ -116,21 +120,31 @@ export function useMember(): Member {
 
 /** Mounted only with a session and a workspace to show, so its queries never run signed out. */
 function ActiveWorkspace({
+  sessionId,
   userId,
   workspace,
   children,
 }: {
   userId: string;
+  sessionId: string;
   workspace: Membership;
   children: ReactNode;
 }) {
   const { role } = workspace;
-  setSyncActor({ kind: "user", id: userId, role });
+  const { client, queue } = workspaceClient({ userId, sessionId, role, workspaceId: workspace.id });
   return (
-    <SyncProvider client={syncClient} shard={workspace.id}>
+    <SyncProvider client={client} shard={workspace.id}>
       {/* Keyed: a switch starts every card over, so no state of one workspace shows in another. */}
-      <MemberProvider key={workspace.id} workspaceId={workspace.id} userId={userId} role={role}>
-        <AppShell live>{children}</AppShell>
+      <MemberProvider
+        key={JSON.stringify([sessionId, workspace.id])}
+        workspaceId={workspace.id}
+        userId={userId}
+        role={role}
+      >
+        <AppShell live>
+          <UpdateStatus queue={queue} />
+          {children}
+        </AppShell>
       </MemberProvider>
     </SyncProvider>
   );

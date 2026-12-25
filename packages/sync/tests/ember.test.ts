@@ -99,6 +99,47 @@ function watch(sync: EmberSyncClient, name: "incidents.active") {
 }
 
 describe("EmberSyncClient", () => {
+  test("replaying a confirmed update with a lost reply produces one timeline event, and ACK waits", async () => {
+    const fake = server();
+    const kept = new Map<string, PendingMutationRecord>();
+    const storage = (): PendingStorage => ({
+      getClientId: () => "client",
+      setClientId: () => {},
+      load: () => [...kept.values()],
+      put: (record) => {
+        if (record.args.name === "incident.postUpdate") kept.set(record.mid, record);
+      },
+      remove: () => {},
+    });
+    const first = client(fake, { storage, confirmAck: true });
+    const id = newId("inc", Date.now(), randomBytes);
+    const detail = first.query(WORKSPACE, "incident.byId", { id });
+    detail.subscribe(() => {});
+    await vi.waitFor(() => expect(detail.getSnapshot().status).toBe("ready"));
+    expect((await first.mutate(WORKSPACE, "incident.declare", { id, title: "Checkout" })).ok).toBe(
+      true,
+    );
+    const ack = first.mutate(WORKSPACE, "incident.ack", { id });
+    expect(detail.getSnapshot().rows[0]?.acknowledgedAt).toBeNull();
+    expect((await ack).ok).toBe(true);
+    expect(
+      (await first.mutate(WORKSPACE, "incident.postUpdate", { id, body: "Investigating" })).ok,
+    ).toBe(true);
+    first.close();
+    expect(kept.size).toBe(1);
+    const outcomes: MutationOutcome[] = [];
+    const again = client(fake, {
+      storage,
+      onRestoredOutcome: (_ws, _record, result) => outcomes.push(result),
+    });
+    const timeline = again.query(WORKSPACE, "incident.timeline", { id });
+    timeline.subscribe(() => {});
+    await vi.waitFor(() => expect(outcomes).toEqual([{ ok: true }]));
+    await vi.waitFor(() =>
+      expect(timeline.getSnapshot().rows.filter((row) => row.kind === "update")).toHaveLength(1),
+    );
+    again.close();
+  });
   test("overlapping list and detail reads and the timeline follow a write and its refusal", async () => {
     const fake = server(true);
     const sync = client(fake);

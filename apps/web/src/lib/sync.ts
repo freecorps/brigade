@@ -1,35 +1,13 @@
+import { updateQueue, type Scope } from "./update-queue";
 // The dashboard's sync client (RFC 0016 step 5): Ember's, one per tab, on the same origin as the page. The web Worker
 // forwards `/api/ember/*` to the API Worker, and `/api/ember-token/<workspace>` mints the token for its shard.
-import { newId, type Actor } from "@freecorps/brigade-schema";
+import { newId } from "@freecorps/brigade-schema";
 import { TOKEN } from "@freecorps/brigade-sync";
-import { createEmberSyncClient, type EmberSyncClient } from "@freecorps/brigade-sync/ember";
+import { createEmberSyncClient } from "@freecorps/brigade-sync/ember";
 
 export const CLIENT_ID_STORAGE_KEY = "brigade-sync-client";
 
-let currentActor: Actor | undefined;
-
-/**
- * Sets who optimistic mutations run as: the signed-in member and their role in the workspace (components/session).
- * The shard takes the actor from the authenticated socket; the same role here means a change the shard would
- * refuse is not shown first.
- */
-export function setSyncActor(actor: Actor): void {
-  currentActor = actor;
-}
-
-function syncActor(): Actor {
-  // The dashboard renders nothing that mutates before the session gate sets it; a throw here fails the mutation
-  // with `internal` instead of running it as someone else.
-  if (!currentActor) throw new Error("No signed-in member yet");
-  return currentActor;
-}
-
-/**
- * A client id that survives reloads of this tab (sessionStorage is per tab). Groundwork: the shard de-duplicates
- * mutations by (clientId, mutationId), but the web client keeps pending mutations in memory only, so nothing is
- * re-sent after a reload yet. Once they are persisted, a stable id lets the shard recognise them. A new tab, or
- * blocked storage, gets a new id.
- */
+/** A stable id for the tab and the shard's deduplication key. */
 export function tabClientId(
   storage: Pick<Storage, "getItem" | "setItem"> | undefined,
   create: () => string,
@@ -49,7 +27,7 @@ export function tabClientId(
   return id;
 }
 
-function sessionStorageOrUndefined(): Storage | undefined {
+export function sessionStorageOrUndefined(): Storage | undefined {
   try {
     return window.sessionStorage;
   } catch {
@@ -72,9 +50,11 @@ type Minted = { token: string; expiresAt: number };
 export async function emberToken(
   workspaceId: string,
   fetchImpl: typeof fetch = fetch,
+  sessionId?: string,
 ): Promise<string | null> {
   const response = await fetchImpl(`/api/ember-token/${encodeURIComponent(workspaceId)}`, {
     method: "POST",
+    ...(sessionId ? { headers: { "X-Brigade-Session": sessionId } } : {}),
     credentials: "same-origin",
   });
   if (response.status === 401 || response.status === 403) return null;
@@ -85,11 +65,17 @@ export async function emberToken(
 }
 
 /** The dashboard's client, on the same origin (`/api/ember/ws`). */
-export function createBrowserEmberClient(): EmberSyncClient {
-  return createEmberSyncClient({
-    url: () => `${window.location.origin}/api/ember`,
-    token: (workspaceId) => emberToken(workspaceId),
-    actor: syncActor,
-    clientId: browserClientId(),
+export function createBrowserEmberClient(scope: Scope) {
+  const clientId = browserClientId();
+  const queue = updateQueue(sessionStorageOrUndefined(), clientId, scope);
+  const client = createEmberSyncClient({
+    url: () => window.location.origin + "/api/ember",
+    token: (workspaceId) => emberToken(workspaceId, fetch, scope.sessionId),
+    actor: { kind: "user", id: scope.userId, role: scope.role },
+    clientId,
+    storage: (workspaceId) => (workspaceId === scope.workspaceId ? queue.pending : undefined),
+    onRestoredOutcome: (_workspace, _record, result) => queue.settle(result.ok),
+    confirmAck: true,
   });
+  return { client, queue, scope };
 }

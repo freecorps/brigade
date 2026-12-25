@@ -43,3 +43,16 @@ Record the phone model, OS version, app version and build, channel, state, insta
 time, receipt or unknown, action time, server confirmation time, timeline ACK count, escalation state and
 recovery path. Use synthetic labels only. A missing server confirmation stays unknown until checked on
 the dashboard. Repeat any case with a missing page using the configured fallback.
+
+## Workspace delivery health
+
+As a workspace owner or admin, open `/api/health/workspace?workspaceId=<id>` on the dashboard origin.
+Use the workspace ID from the dashboard. Refresh after a recovery. HTTP 503 means the sample is unknown.
+
+- `outbox` is `empty`, `pending` or `stalled`. A stalled queue has waited ten minutes with no successful batch since that window began.
+- `oldestAgeMs` measures the wait of the oldest queued event. `lastSentAt` is a Unix millisecond timestamp for the last successful batch observed since the upgrade. A null timestamp means no observation yet.
+- `overdue` lists Ember jobs delayed past the scheduler lease or the legacy alarm and escalation timer delayed over a minute. Either overdue work or a stalled outbox sets `status` to `degraded`. A fresh sample clears the warning when both recover.
+
+Each authorized read asks one workspace for its oldest event, last send and timers. A five-minute poll
+across 1,000 workspaces would make 288,000 shard requests per day, even for idle teams. Use this check
+on demand. The independent watchdog continues to report instance-wide status.

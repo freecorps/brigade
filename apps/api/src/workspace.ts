@@ -1416,6 +1416,17 @@ export class WorkspaceDO extends DurableObject<Env> {
     return done;
   }
 
+  async drainSample(workspaceId: string) {
+    if (this.shard.workspace() !== workspaceId) return null;
+    const alarm = await this.ctx.storage.getAlarm();
+    const due = this.escalations.nextAt();
+    const cutoff = Date.now() - MONITOR_TICK_MS;
+    const overdue: string[] = [];
+    if (alarm !== null && alarm < cutoff) overdue.push("alarm");
+    if (due !== null && due < cutoff) overdue.push("escalation");
+    return { ...this.drain.sample(), overdue };
+  }
+
   testTarget(workspaceId: string, user: string, session: string, id: string) {
     if (this.shard.workspace() !== workspaceId) return null;
     const device = this.shard.store.get("devices", id);
@@ -3207,6 +3218,7 @@ export const WHEN_MOVED: Record<
   recordInvitationEmail: "refuse",
   recordStatusEmail: "refuse",
   registerDevice: "refuse",
+  drainSample: "refuse",
   testTarget: "refuse",
   releaseStatusDomain: "refuse",
   requestPostmortemDraft: "refuse",

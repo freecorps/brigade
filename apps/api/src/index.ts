@@ -1,3 +1,4 @@
+import { workspaceHealth } from "./workspace-health.ts";
 import { TOKEN } from "@freecorps/brigade-sync/protocol";
 import {
   can,
@@ -365,6 +366,7 @@ export default {
     const alerts = ALERTS_PATH.exec(pathname)?.[1];
     if (alerts !== undefined) return receiveAlerts(request, env, alerts);
 
+    if (pathname === "/health/workspace") return workspaceHealth(request, env, auth);
     if (pathname === "/health/paging") return pagingHealth(request, env, auth);
     if (pathname === "/account/takeover") return takeoverNotice(request, env, auth);
 

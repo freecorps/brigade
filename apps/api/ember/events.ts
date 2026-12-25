@@ -27,6 +27,7 @@ import {
   MAX_EVENT_BYTES,
   type BrigadeEvent,
 } from "../src/outbox.ts";
+import { TICK_LEASE_MS } from "./ticks.ts";
 import { within } from "../src/deadline.ts";
 
 /**
@@ -62,6 +63,28 @@ type Db = {
   patch(id: string, value: object): void;
   delete(id: string): void;
 };
+
+/** Read one indexed event and the small per-area schedule ledger, independent of backlog length. */
+export const health = internalMutationGeneric({
+  args: {},
+  handler: (ctx) => {
+    const c = ctx as MutationCtx;
+    const db = c.db as unknown as Db;
+    const first = db.query("events").withIndex("by_seq").first() as EventDoc | null;
+    const [last] = c.sql.exec("select value from shard_meta where key = 'last_sent'") as {
+      value: number;
+    }[];
+    const tasks = c.sql.exec(
+      "select key from ember_ticks where at < ? order by key",
+      c.now - TICK_LEASE_MS,
+    ) as { key: string }[];
+    return {
+      oldestAt: first?.at ?? null,
+      lastSentAt: last?.value ?? null,
+      overdue: tasks.map((row) => row.key),
+    };
+  },
+});
 
 /** The `seq` the next event of this shard takes: one past the newest row's (the drain deletes from the oldest). */
 export function nextSeq(db: unknown, last: { seq?: number }): number {
@@ -136,8 +159,11 @@ export const pending = internalQueryGeneric({
  * clears the pending mark, so the next event schedules one. Answers whether rows are left.
  */
 export const sent = internalMutationGeneric({
-  args: { lastSeq: v.number(), more: v.boolean() },
-  handler: (ctx, { lastSeq, more }: { lastSeq: number; more: boolean }): boolean => {
+  args: { lastSeq: v.number(), more: v.boolean(), delivered: v.optional(v.boolean()) },
+  handler: (
+    ctx,
+    { lastSeq, more, delivered }: { lastSeq: number; more: boolean; delivered?: boolean },
+  ): boolean => {
     const c = ctx as MutationCtx;
     const db = c.db as unknown as Db;
     for (const row of db
@@ -145,6 +171,16 @@ export const sent = internalMutationGeneric({
       .withIndex("by_seq", (q) => q.lte("seq", lastSeq) as never)
       .collect() as EventDoc[]) {
       db.delete(row._id);
+    }
+    if (delivered) {
+      try {
+        c.sql.exec(
+          "insert into shard_meta (key, value) values ('last_sent', ?) on conflict (key) do update set value = excluded.value",
+          c.now,
+        );
+      } catch {
+        console.error("outbox progress timestamp unavailable");
+      }
     }
     const left = db.query("events").withIndex("by_seq").first() !== null;
     const state = db
@@ -226,7 +262,11 @@ async function drainOnce(ctx: {
     }
     count += next.bodies.length;
     const last = batch === DRAIN_BATCHES_PER_RUN - 1;
-    const left = (await ctx.runMutation(SENT, { lastSeq: next.lastSeq, more: !last })) as boolean;
+    const left = (await ctx.runMutation(SENT, {
+      lastSeq: next.lastSeq,
+      more: !last,
+      delivered: next.bodies.length > 0,
+    })) as boolean;
     if (!left) return count;
   }
   return count;

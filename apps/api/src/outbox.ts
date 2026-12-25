@@ -114,6 +114,15 @@ export class OutboxDrain {
     sql.exec(DRAIN_SCHEMA);
   }
 
+  sample() {
+    const [row] = this.sql
+      .exec<{ event: string }>("select event from outbox order by seq limit 1")
+      .toArray();
+    const oldestAt = row ? Date.parse(JSON.parse(row.event).time) : null;
+    if (oldestAt !== null && !Number.isFinite(oldestAt)) throw new Error("Invalid event time");
+    return { oldestAt, lastSentAt: this.state("last_sent") };
+  }
+
   /** Rows waiting to be sent. */
   backlog(): number {
     return this.sql.exec<{ n: number }>("select count(*) as n from outbox").one().n;
@@ -167,6 +176,13 @@ export class OutboxDrain {
         }
         // Only after the send resolved. A crash before this line sends the batch again (at-least-once).
         this.sql.exec("delete from outbox where seq <= ?", last);
+        if (rows.some((row) => row.body !== null)) {
+          try {
+            this.setState("last_sent", Date.now());
+          } catch {
+            this.log("outbox progress timestamp unavailable", {});
+          }
+        }
         sent += rows.length;
         this.setState("failures", null);
         this.setState("retry_at", null);

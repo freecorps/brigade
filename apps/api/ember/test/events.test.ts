@@ -86,6 +86,8 @@ describe("event delivery on Ember", () => {
     s.server("workspace.create", { id: WS, name: "Freecorps" });
     s.server("member.sync", { id: "usr_ana", name: "Ana", role: "owner" });
     s.declare(1);
+    const health = () => s.engine.runMutation("events:health", {}).value;
+    expect(health()).toMatchObject({ oldestAt: T, lastSentAt: null });
     const batch = s.engine.runQuery("events:pending", {}).value as {
       lastSeq: number;
       bodies: { type: string; workspaceId: string }[];
@@ -107,8 +109,13 @@ describe("event delivery on Ember", () => {
     };
     expect(rest).toMatchObject({ lastSeq: 3 });
     expect(rest.bodies).toHaveLength(1);
-    const done = s.engine.runMutation("events:sent", { lastSeq: rest.lastSeq, more: false });
+    const done = s.engine.runMutation("events:sent", {
+      lastSeq: rest.lastSeq,
+      more: false,
+      delivered: true,
+    });
     expect(done.value).toBe(false);
+    expect(health()).toMatchObject({ oldestAt: null, lastSentAt: T });
     expect(s.engine.runQuery("events:pending", {}).value).toBeNull();
     // The mark is gone: the next event schedules a drain at once.
     expect(drains(s.declare(3))).toBe(1);

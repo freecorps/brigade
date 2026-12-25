@@ -25,9 +25,10 @@ without a device, and the activity-driven member reconcile. Still open:
 Decided (see the table below): a deep relay health check, one D1 read per beat, and an email to `OPERATOR_EMAILS` on
 `brigade.status_changed`. Still open:
 
-- Each workspace shard's own alarm and drain: have the watchdog read a cheap liveness summary from shards with a
-  backlog (the drain's `failures` and backlog size) and turn `degraded` past a threshold. Needs a registry of shards,
-  which does not exist yet.
+- Whether to aggregate [workspace delivery health](self-hosting/paging-verification.md#workspace-delivery-health)
+  in the watchdog. Owners and admins can check a single shard on demand. D1's `workspace_engine` selects
+  Ember shards and older workspaces default to Brigade. A full sweep needs the organization inventory and
+  pagination beyond the lost-tick sweep's first 1,000 rows. Each check can wake an idle shard.
 - Whether paging Brigade's operators on a monitor stuck at `unknown` should ride on this switch (it carries no
   workspace data today).
 - `GET /health/paging` says only `{ status }` without a session or to a user in no workspace, the reasons and times to

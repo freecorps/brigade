@@ -37,18 +37,22 @@ export function MyTasks() {
     for (const entry of restored.list) {
       if (entry.name !== "followUp.setStatus") continue;
       void restored.claim(entry).then((result) => {
-        if (!result.ok && currentSync() === sync) Alert.alert(m.tasks_title(), mutationErrorReason(result.error.code));
+        if (!result.ok && currentSync() === sync)
+          Alert.alert(m.tasks_title(), mutationErrorReason(result.error.code));
       });
     }
   }, []);
 
   const toggle = async (row: FollowUpRow) => {
     const sync = currentSync();
-    setSaving(ids=>[...ids,row.id]);
+    setSaving((ids) => [...ids, row.id]);
     const result = await change({ id: row.id, status: row.status === "done" ? "open" : "done" });
-    setSaving(ids=>ids.filter(id=>id!==row.id));
+    setSaving((ids) => ids.filter((id) => id !== row.id));
     if (!result.ok && currentSync() === sync)
-      Alert.alert(m.tasks_title(),label("change_failed", "", mutationErrorReason(result.error.code), row.title));
+      Alert.alert(
+        m.tasks_title(),
+        label("change_failed", "", mutationErrorReason(result.error.code), row.title),
+      );
   };
 
   const pending = online ? m.incident_change_saving() : m.incident_change_queued();

@@ -169,6 +169,17 @@ export type Alerts_CardInputs = {
 * | "preview_sender_word" | "Sender's severity: {value}" |
 * | "preview_no_word" | "The sender gave no severity" |
 * | "preview_route" | "Route" |
+* | "why_alert" | "Why this alert" |
+* | "dedup" | "Deduplication key" |
+* | "group_key" | "Group key" |
+* | "normalized" | "Normalized labels" |
+* | "transition" | "Last transition" |
+* | "repeat_behavior" | "Another firing with this key updates this alert. A recovery ends it." |
+* | "fresh_preview" | "Preview for a new key with these labels" |
+* | "no_page" | "No page" |
+* | "route_policy" | "Route policy" |
+* | "incident_policy" | "Incident policy selection" |
+* | "alert_severity" | "Severity" |
 * | "preview_route_default" | "No route matches: it opens an incident at its own severity, paged through the default policy." |
 * | "mapping_reset" | "Use the sender's" |
 * | "mapping_save_failed" | "Couldn't save the title and severity. Try again." |

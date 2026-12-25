@@ -214,6 +214,30 @@ describe("the Ember engine", () => {
     expect(await journal()).toBe(0);
   });
 
+  test("a new account can reset its password and the previous session ends", async () => {
+    const account = await signUp("Rui");
+    const mail = vi.spyOn(console, "log").mockImplementation(() => {});
+    expect((await call("/request-password-reset", { email: account.email })).status).toBe(200);
+    let token: string | null = null;
+    await vi.waitFor(() => {
+      for (const [line] of mail.mock.calls) {
+        if (typeof line !== "string" || !line.includes("email not sent (EMAIL_LOG)")) continue;
+        const message = JSON.parse(line) as { to: { email: string }; text: string };
+        if (message.to.email !== account.email) continue;
+        const link = /https?:\/\/\S+\/reset-password#\S+/.exec(message.text)?.[0];
+        if (link) token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");
+      }
+      expect(Boolean(token)).toBe(true);
+    });
+    const newPassword = "a different synthetic test password";
+    expect((await call("/reset-password", { token, newPassword })).status).toBe(200);
+    expect(await (await call("/get-session", undefined, account.cookie, "GET")).json()).toBeNull();
+    const signIn = (password: string) => call("/sign-in/email", { email: account.email, password });
+    expect((await signIn(PASSWORD)).status).toBe(401);
+    expect(await (await signIn(newPassword)).json()).toMatchObject({ user: { id: account.id } });
+    expect(await copied(account.id)).toMatchObject({ emailVerified: 1 });
+  });
+
   test("a profile change reaches D1's copy", async () => {
     const bia = await signUp("Bia");
     const updated = await call("/update-user", { name: "Bia Lima", locale: "en" }, bia.cookie);

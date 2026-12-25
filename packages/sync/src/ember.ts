@@ -408,7 +408,7 @@ export class EmberSyncClient implements SyncClientLike {
 
   /**
    * The optimistic run of a workspace mutation: Brigade's `apply` over the rows the loaded queries hold, then each
-   * loaded query evaluated again over the result. A mutation that does not apply here (a row it needs is not
+   * query of a written table evaluated again over the result. A mutation that does not apply here (a row it needs is not
    * loaded, a rule refuses it) changes nothing until the shard answers, as with `SyncClient`.
    */
   #optimistic(workspaceId: string): OptimisticUpdate<{ name: string; args: unknown }> {
@@ -432,11 +432,35 @@ export class EmberSyncClient implements SyncClientLike {
       }
       const view = createMemoryStore<BrigadeTables>(seed);
       const ctx = this.#context(record);
-      const out = runMutation(brigadeMutations, name, args, view, ctx, {
-        onError: (error, mutation) => this.#warn(`Optimistic ${mutation} threw`, error),
-      });
+      // Track writes inside apply, including helpers that append a timeline entry or edit another table.
+      const changed = new Set<string>();
+      const out = runMutation(
+        brigadeMutations,
+        name,
+        args,
+        {
+          ...view,
+          insert(table, row) {
+            changed.add(table);
+            return view.insert(table, row);
+          },
+          update(table, id, patch) {
+            changed.add(table);
+            return view.update(table, id, patch);
+          },
+          delete(table, id) {
+            changed.add(table);
+            return view.delete(table, id);
+          },
+        },
+        ctx,
+        {
+          onError: (error, mutation) => this.#warn(`Optimistic ${mutation} threw`, error),
+        },
+      );
       if (!out.ok) return;
       for (const { query, loaded: entry } of live) {
+        if (!changed.has(query.table)) continue;
         try {
           const rows = evaluateQuery(query, entry.args.args as never, view);
           store.setQuery(QUERY_REF, entry.args, { ok: true, rows } satisfies QueryResult, shard);

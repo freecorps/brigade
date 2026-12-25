@@ -775,8 +775,8 @@ describe("who was paged, and why not", () => {
     expect(text).toContain("Brigade stopped calling it. Pages still reach it as notifications.");
     expect(text).toContain("Apple or Google said: BadDeviceToken");
     expect(text).toContain(`${LONG_NAME}'s phones ring as a call for SEV1 pages only`);
-    // A call has no "opened on the phone" stage.
-    expect(text.match(/Opened on the phone/g)).toHaveLength(1);
+    // Only notifications report device receipts.
+    expect(text.match(/Delivered to phone/g)).toHaveLength(1);
   });
 
   test("a member with no phone is told how to get one, in Portuguese too", async () => {

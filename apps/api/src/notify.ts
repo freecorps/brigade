@@ -1112,7 +1112,7 @@ async function pushOne(
   callId: string | undefined,
 ): Promise<Sent> {
   const { deviceId, userId } = target;
-  let ms: number | undefined;
+  let started: number | undefined;
   const viaHandle = target.handle !== undefined ? routes.handle : undefined;
   const viaToken = target.pushToken !== null ? routes.token : undefined;
   // This instance's own credentials first when it has them and the device's raw token (RFC 0016 step 2): the relay is
@@ -1145,7 +1145,7 @@ async function pushOne(
           : notYours),
       error,
       ...(more.apnsReason === undefined ? {} : { apnsReason: more.apnsReason }),
-      ...(ms === undefined ? {} : { ms }),
+      ...(started === undefined ? {} : { startedAt: started, ms: Date.now() - started }),
     },
     retry: more.retry ?? false,
     ...(more.retryAfter === undefined ? {} : { retryAfter: more.retryAfter }),
@@ -1240,7 +1240,7 @@ async function pushOne(
   };
 
   let result: RelayResult;
-  const started = Date.now();
+  started = Date.now();
   try {
     try {
       result = await attempt(route);
@@ -1284,13 +1284,12 @@ async function pushOne(
       result = await attempt(route);
     }
   } catch (error) {
-    ms = Date.now() - started;
     // The relay is down or slow: the paging path's first fallback is trying again.
     log("relay unreachable", { device: deviceId, error: String(error) });
     return failed("undelivered", "relay_unreachable", { retry: true });
   }
-  ms = Date.now() - started;
   if (result.ok) {
+    const ms = Date.now() - started;
     // Step 2 of the ladder (RFC 0010): the alert is out, so the phone can ring. Whatever the call does, the alert's
     // outcome stands.
     // A shard from before the member's choice of calls leaves `call` out: its plan's `call` decides.
@@ -1303,6 +1302,7 @@ async function pushOne(
         deviceId,
         userId,
         ok: true,
+        startedAt: started,
         ms,
         ...(call === undefined ? {} : { call }),
         ...notYours,
@@ -1416,10 +1416,9 @@ async function ringOne(
         ...(sealer.v2 ? { ttlSeconds: CALL_TTL_SECONDS } : {}),
       }),
     );
-    const ms = Date.now() - started;
     if (result.ok) {
       log("call sent", { device: deviceId });
-      return { ok: true, ms };
+      return { ok: true, startedAt: started, ms: Date.now() - started };
     }
     const { answer } = result;
     // Never the token, the handle or the envelope.
@@ -1435,7 +1434,8 @@ async function ringOne(
     return {
       ok: false,
       error,
-      ms,
+      startedAt: started,
+      ms: Date.now() - started,
       ...(apnsReason === undefined ? {} : { apnsReason }),
       // The token (or handle) the call went to, so a device that registered a new one meanwhile keeps it.
       ...(gone
@@ -1446,7 +1446,7 @@ async function ringOne(
     };
   } catch (error) {
     log("call not sent", { device: deviceId, error: String(error) });
-    return { ok: false, error: "relay_unreachable", ms: Date.now() - started };
+    return { ok: false, error: "relay_unreachable", startedAt: started, ms: Date.now() - started };
   }
 }
 

@@ -147,9 +147,9 @@ export function IncidentPage({ number, why }: { number: number | null; why?: str
 }
 
 function ByNumber({ number, why }: { number: number; why?: string }) {
-  const { rows, status, error } = useQuery("incident.byNumber", { number });
+  const { rows, status, error, pending } = useQuery("incident.byNumber", { number });
   const row = rows[0];
-  if (row) return <Incident row={row} why={why} />;
+  if (row) return <Incident row={row} why={why} pending={pending} />;
   if (status === "error") return <LoadFailed code={error?.code} />;
   if (status === "ready") return <NotFound />;
   return <Loading />;
@@ -205,7 +205,7 @@ function Problem({ title, text }: { title: string; text: string }) {
 /** Busy keys: `status`, `severity`, `update`, `role/<role>`. */
 type Busy = ReadonlyMap<string, number>;
 
-function Incident({ row, why }: { row: IncidentRow; why?: string }) {
+function Incident({ row, why, pending }: { row: IncidentRow; why?: string; pending: boolean }) {
   const { locale } = usePreferences();
   const member = useMember();
   const connection = useConnectionState();
@@ -312,8 +312,19 @@ function Incident({ row, why }: { row: IncidentRow; why?: string }) {
   const escalating = row.escalation?.status === "running" && !acked;
   // Owners and admins page a failed page again while the incident still waits for someone (RFC 0005 "Notifiers").
   const canPageAgain = can(member.role, "escalation:manage") && isActive(row.status) && !acked;
+  // An unrelated optimistic edit can also mark the incident pending. A confirmed timeline
+  // entry still proves the ACK, including when the responder never sent a phone receipt.
+  const confirmedAck =
+    !pending ||
+    (!timeline.pending &&
+      timeline.rows.some(
+        (entry) =>
+          entry.kind === "acknowledged" &&
+          entry.at === row.acknowledgedAt &&
+          entry.actor === row.acknowledgedBy,
+      ));
   const paging: PagingData = {
-    incident: row,
+    incident: !confirmedAck ? { ...row, acknowledgedAt: null, acknowledgedBy: null } : row,
     members: members.rows,
     devices: devices.rows,
     deliveries: deliveries.rows,

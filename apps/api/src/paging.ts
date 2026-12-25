@@ -239,11 +239,16 @@ export type SendFailure = Extract<
 >;
 
 /**
- * What the relay's answer says about one device, for its delivery row (RFC 0006 "Delivery receipts"): `ms` is how
- * long the relay took; `error` and APNs' `apnsReason` say why it failed. Absent from a consumer of the version
+ * The notifier records when each request started, before waiting for calls and other devices.
+ * Older notifiers supply only the request duration (`ms`); `error` and APNs' `apnsReason` say why it failed. Absent from a consumer of the version
  * before receipts (during a deploy).
  */
-export type DeliveryDetail = { ms?: number; error?: DeliveryError; apnsReason?: string };
+export type DeliveryDetail = {
+  startedAt?: number;
+  ms?: number;
+  error?: DeliveryError;
+  apnsReason?: string;
+};
 
 /**
  * What the relay answered for one device's call (RFC 0010), for its delivery row: never part of the page's own outcome.
@@ -1110,6 +1115,7 @@ export class Pager {
       error: outcome.ok ? null : (outcome.error ?? null),
       reason: outcome.ok ? null : (outcome.apnsReason ?? null),
       ms: Math.min(60_000, Math.max(0, Math.round(outcome.ms ?? 0))),
+      ...(outcome.startedAt !== undefined && { startedAt: outcome.startedAt }),
     });
     try {
       this.run(

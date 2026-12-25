@@ -1778,6 +1778,14 @@
       }
     }
   ],
+  "evidence_push": "Notificação enviada",
+  "evidence_call": "Chamada enviada",
+  "evidence_received": "Recebido pelo celular",
+  "evidence_open": "Aberto pela pessoa",
+  "evidence_ack": "Reconhecido por {name}",
+  "evidence_unknown": "Desconhecido",
+  "evidence_elapsed": "{seconds} s até o reconhecimento",
+  "evidence_note": "Horários dos primeiros envios e recebimento registrados neste ciclo. O canal do reconhecimento é desconhecido.",
   "page_why": [
     {
       "declarations": ["input text", "input name", "input time", "input detail"],
@@ -1840,7 +1848,7 @@
         "text=stage_planned": "Planejado",
         "text=stage_sent": "Enviado pelo Brigade",
         "text=stage_accepted": "Aceito pela Apple ou pelo Google",
-        "text=stage_delivered": "Aberto no celular",
+        "text=stage_delivered": "Entregue ao celular",
         "text=no_receipt": "O celular não confirmou. A confirmação é feita sem garantia: o acionamento pode ter aparecido mesmo assim.",
         "text=attempts": "Tentativas: {detail}",
         "text=error_not_configured": "As notificações não estão configuradas neste servidor",

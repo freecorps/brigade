@@ -14,6 +14,7 @@ import {
   type EscalationReason,
   type IncidentRow,
   isCallDelivery,
+  isActive,
   type MemberRow,
   type MemberSettingsRow,
   type PageFailure,
@@ -151,6 +152,20 @@ const STAGE_RANK: Record<DeliveryStage, number> = {
   delivered: 3,
 };
 
+// Older reports timestamped failures even when the notifier had no route or could not
+// seal a payload. Keep the failure visible without presenting an outbound request.
+function observedDelivery(row: DeliveryRow): DeliveryRow {
+  if (
+    row.sentAt != null &&
+    row.acceptedAt == null &&
+    row.deliveredAt == null &&
+    (row.error === "not_configured" || row.error === "seal_failed" || row.error === "unsupported")
+  ) {
+    return { ...row, sentAt: null };
+  }
+  return row;
+}
+
 export function whyPaged(input: WhyInput): WhyPaged {
   const { incident, userId, now } = input;
   const withStage = (row: DeliveryRow): WhyDelivery => ({
@@ -160,7 +175,7 @@ export function whyPaged(input: WhyInput): WhyPaged {
   });
   const member = input.members.find((row) => row.id === userId);
   const status = !member ? "gone" : member.role === "viewer" ? "viewer" : "responder";
-  const ours = input.deliveries.filter((row) => row.userId === userId);
+  const ours = input.deliveries.filter((row) => row.userId === userId).map(observedDelivery);
   const mine = ours.filter((row) => !isCallDelivery(row));
   const rang = ours.filter(isCallDelivery);
   const failed = input.timeline.flatMap((entry) =>
@@ -341,4 +356,51 @@ function emailOf(input: WhyInput, misses: readonly WhyMiss[]): WhyEmail | null {
   if (!PAGING_SEVERITIES.has(input.incident.severity)) return null;
   if (!misses.some((miss) => EMAILED.has(miss.reason))) return null;
   return input.email?.unpaged === false ? "off" : "expected";
+}
+
+/**
+ * Observations for the current incident cycle. A device receipt confirms decryption, never a
+ * human opening the notification. The server ACK identifies a member but carries no channel.
+ */
+export function pageEvidence({
+  incident,
+  userId,
+  deliveries,
+  timeline,
+}: Pick<WhyInput, "incident" | "userId" | "deliveries" | "timeline">) {
+  let since = incident.declaredAt;
+  for (const entry of timeline) {
+    if (entry.kind === "status_changed" && !isActive(entry.from) && isActive(entry.to))
+      since = Math.max(since, entry.at);
+  }
+  const ackAt =
+    incident.acknowledgedBy === userId &&
+    incident.acknowledgedAt != null &&
+    incident.acknowledgedAt >= since
+      ? incident.acknowledgedAt
+      : null;
+  let push: number | null = null;
+  let call: number | null = null;
+  let receivedAt: number | null = null;
+  for (const delivery of deliveries) {
+    if (
+      delivery.userId !== userId ||
+      delivery.incidentId !== incident.id ||
+      delivery.plannedAt < since
+    )
+      continue;
+    const row = observedDelivery(delivery);
+    if (isCallDelivery(row)) {
+      if (row.sentAt != null) call = Math.min(call ?? row.sentAt, row.sentAt);
+    } else {
+      if (row.sentAt != null) push = Math.min(push ?? row.sentAt, row.sentAt);
+      if (row.deliveredAt != null)
+        receivedAt = Math.min(receivedAt ?? row.deliveredAt, row.deliveredAt);
+    }
+  }
+  const channel = (sentAt: number | null) => ({
+    sentAt,
+    untilAckMs: sentAt !== null && ackAt !== null && ackAt >= sentAt ? ackAt - sentAt : null,
+  });
+  return { push: channel(push), call: channel(call), receivedAt, ackAt };
 }

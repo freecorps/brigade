@@ -258,8 +258,8 @@ function dropOldest(
 
 /**
  * Server only, as the notifier: what the relay answered for each device of one attempt (`Pager.record`), the alert
- * push's and, with `kind: "call"`, the call's. `ms` is how long the relay took, so the row says when it was handed
- * over. An accepted push or call clears the last error; one without a planned row (a plan from before receipts, or
+ * push's and, with `kind: "call"`, the call's. `startedAt` precedes any follow-up call or slower sibling.
+ * Only older notifiers estimate it from the relay duration (`ms`). An accepted push or call clears the last error; one without a planned row (a plan from before receipts, or
  * from before calls had rows) is skipped.
  */
 export const reportDeliveries = defineMutation({
@@ -274,6 +274,7 @@ export const reportDeliveries = defineMutation({
         error: v.nullable(v.picklist(DELIVERY_ERRORS)),
         reason: v.nullable(apnsReason),
         ms: v.integer({ min: 0, max: 60_000 }),
+        startedAt: v.omittable(v.integer({ min: 0, max: Number.MAX_SAFE_INTEGER })),
         kind: v.omittable(v.picklist(DELIVERY_KINDS)),
       }),
       // A push and a call for every device.
@@ -297,7 +298,15 @@ export const reportDeliveries = defineMutation({
       // Never before the plan: the notifier's clock and the shard's may disagree. Never after a receipt either: a
       // slow device in the same send can hold this report back past another phone's receipt.
       const cap = row.deliveredAt ?? Number.POSITIVE_INFINITY;
-      const sentAt = Math.min(cap, Math.max(row.plannedAt, ctx.now - outcome.ms));
+      const started = outcome.startedAt ?? ctx.now - outcome.ms;
+      const beforeSend =
+        !outcome.ok &&
+        (outcome.error === "not_configured" ||
+          outcome.error === "seal_failed" ||
+          outcome.error === "unsupported");
+      const sentAt = beforeSend
+        ? row.sentAt
+        : Math.min(cap, ctx.now, Math.max(row.plannedAt, started));
       store.update("deliveries", id, {
         sentAt,
         attempts: row.attempts + 1,

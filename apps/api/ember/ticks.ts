@@ -4,9 +4,14 @@
 // that moved a timer, without importing the paging functions.
 
 import { internalMutationGeneric, type MutationCtx } from "@freecorps/ember-server";
-import { nextMaintenanceAt, type BrigadeTables, type Store } from "@freecorps/brigade-schema";
+import {
+  nextMaintenanceAt,
+  timerPage,
+  type BrigadeTables,
+  type Store,
+} from "@freecorps/brigade-schema";
 import type { BrigadeEvent } from "../src/outbox.ts";
-import { project, unindexed } from "./indexes.ts";
+import { indexedTables, project, unindexed } from "./indexes.ts";
 import { PAGE_QUEUE_GRACE_MS } from "../src/paging.ts";
 
 export const TICK = "paging:tick";
@@ -91,7 +96,7 @@ export function armUpkeep(
   name?: unknown,
 ): void {
   if (tables.has("escalation_timers")) {
-    const due = store.scan("escalation_timers").map((timer) => timer.at);
+    const due = timerPage(store, 1).map((timer) => timer.at);
     if (due.length > 0) tickAt(ctx, Math.min(...due));
   }
   // A follow-up or a member's email choices can make a reminder due. A member change only moves one already planned
@@ -184,7 +189,8 @@ export const sweep = internalMutationGeneric({
     if (again.length > 0) {
       console.error(JSON.stringify({ message: "lost ticks scheduled again", ticks: again }));
     }
-    if (unindexed(c.db, 1).length) c.scheduler.runAt(c.now, "ticks:backfill", {});
+    if (indexedTables.some((table) => unindexed(c.db, 1, table).length))
+      c.scheduler.runAt(c.now, "ticks:backfill", {});
     return again;
   },
 });
@@ -194,9 +200,15 @@ export const backfill = internalMutationGeneric({
   args: {},
   handler(ctx) {
     const c = ctx as MutationCtx;
-    const rows = unindexed(c.db, 100);
-    for (const row of rows) c.db.patch(row._id as never, project("follow_ups", row.data));
-    if (rows.length === 100) c.scheduler.runAt(c.now + 1000, "ticks:backfill", {});
+    const table = indexedTables.find((name) => unindexed(c.db, 1, name).length);
+    if (!table) return 0;
+    const rows = unindexed(c.db, 100, table);
+    for (const row of rows) c.db.patch(row._id as never, project(table, row.data));
+    if (
+      rows.length === 100 ||
+      indexedTables.some((name) => name !== table && unindexed(c.db, 1, name).length)
+    )
+      c.scheduler.runAt(c.now + 1000, "ticks:backfill", {});
     return rows.length;
   },
 });

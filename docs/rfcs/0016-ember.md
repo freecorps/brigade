@@ -746,3 +746,10 @@ With 1,000 synthetic follow-ups (one open), 51 local queries against Ember 0.11.
 read 1,003 documents before and three after backfill, including identity checks. Median latency fell
 from 2.78 ms to 0.18 ms and p95 from 6.76 ms to 0.26 ms. The first 100-row page reported 200 reads
 and 100 writes. These local counters exclude Cloudflare billing for index maintenance.
+
+The same backfill covers the time indexes. Escalation reads the first 50 timers plus one to decide
+whether to run another batch immediately, ordered by time and incident ID. The public snapshot
+reads incidents and alerts resolved within the respective 90-day windows plus every unresolved
+row, including outages that started earlier. This preserves a single snapshot transaction. Its
+window still needs to fit the document limit. Splitting a live snapshot would need a version
+fence to prevent publishing a mix of revisions.

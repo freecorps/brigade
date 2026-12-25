@@ -11,6 +11,11 @@ export const BRIGADE_TABLES = Object.keys(TABLES).sort() as TableName[];
 
 const rows = () => defineTable({ id: v.string(), data: v.string() }).index(EMBER_ROW_INDEX, ["id"]);
 
+const timed = () =>
+  defineTable({ id: v.string(), data: v.string(), at: v.optional(v.number()) })
+    .index(EMBER_ROW_INDEX, ["id"])
+    .index("by_time", ["at", "id"]);
+
 export default defineSchema({
   // The orchestrators' ledgers (page deliveries, holds, replays, stored mutation results, …), as Ember's app-private
   // SQL tables: `ctx.sql` in mutations (ember/shard-facade.ts).
@@ -24,6 +29,9 @@ export default defineSchema({
       TableName,
       ReturnType<typeof rows>
     >),
+    escalation_timers: timed(),
+    alerts: timed(),
+    status_incidents: timed(),
     follow_ups: defineTable({
       id: v.string(),
       data: v.string(),

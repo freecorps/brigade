@@ -3,7 +3,12 @@
 // (`escalation_timers`, one row per running run), so a restart or an eviction mid-escalation resumes from them.
 // Starting a run is the pager's (src/paging.ts), on the page that asked for it.
 
-import { ESCALATION_ACTOR, ESCALATION_STALL_MS, NOTIFIER_ACTOR } from "@freecorps/brigade-schema";
+import {
+  timerPage,
+  ESCALATION_ACTOR,
+  ESCALATION_STALL_MS,
+  NOTIFIER_ACTOR,
+} from "@freecorps/brigade-schema";
 import type { Shard } from "./shard.ts";
 import type { RowChange } from "./store.ts";
 
@@ -30,7 +35,7 @@ export class Escalations {
   /** When the earliest running run's next level is due; null with none running. */
   nextAt(): number | null {
     let next: number | null = null;
-    for (const timer of this.options.shard.store.scan("escalation_timers")) {
+    for (const timer of timerPage(this.options.shard.store, 1)) {
       if (next === null || timer.at < next) next = timer.at;
     }
     return next;
@@ -44,8 +49,7 @@ export class Escalations {
    */
   fireDue(now: number): { fired: number; next: number | null } {
     const { shard } = this.options;
-    const timers = shard.store
-      .scan("escalation_timers")
+    const timers = timerPage(shard.store, MAX_LEVELS_PER_ALARM + 1)
       .filter((timer) => timer.at <= now)
       .sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
     let fired = 0;

@@ -13,6 +13,7 @@ import {
 } from "./mutation.ts";
 import { defineQuery } from "./query.ts";
 import type {
+  BrigadeTables,
   IncidentRow,
   MaintenanceRow,
   MonitorRow,
@@ -23,7 +24,7 @@ import type {
 import { appendTimeline } from "./timeline.ts";
 import { MAX_INCIDENT_SERVICES, UPDATE_BODY_MAX } from "./incidents.ts";
 import { v, type Validator } from "./validate.ts";
-import { MAX_COMPONENT_MONITORS, uptime, type Uptime } from "./uptime.ts";
+import { MAX_COMPONENT_MONITORS, UPTIME_DAYS, uptime, type Uptime } from "./uptime.ts";
 
 /** The one row of `status_page`: a workspace has at most one page. */
 export const STATUS_PAGE_ID = "status_page";
@@ -932,13 +933,25 @@ export type StatusSnapshot = {
   workspaceId?: string;
 };
 
-type SnapshotStore = Pick<MutationStore, "get" | "scan">;
+type SnapshotStore = Pick<MutationStore, "get" | "scan"> & {
+  timed?<T extends "alerts" | "status_incidents">(
+    table: T,
+    since: number,
+  ): BrigadeTables[T][] | undefined;
+};
+
+/** Earlier resolved rows contribute to neither the bar nor the next refresh. */
+export function statusAlerts(store: SnapshotStore, since: number) {
+  return store.timed?.("alerts", since) ?? store.scan("alerts");
+}
 
 /** The page as the public may see it, or null when there is no page or it is not enabled. */
 export function statusSnapshot(store: SnapshotStore, now: number): StatusSnapshot | null {
   const page = store.get("status_page", STATUS_PAGE_ID);
   if (!page?.enabled) return null;
-  const incidents = store.scan("status_incidents");
+  const day = 86_400_000;
+  const since = now - STATUS_HISTORY_DAYS * day;
+  const incidents = store.timed?.("status_incidents", since) ?? store.scan("status_incidents");
   const components = store.scan("status_components").sort(componentOrder);
   const names = new Map(components.map((component) => [component.id, component.name]));
   const windows = store.scan("status_maintenance");
@@ -947,7 +960,7 @@ export function statusSnapshot(store: SnapshotStore, now: number): StatusSnapsho
     .sort((a, b) => a.endsAt - b.endsAt);
   const linked = components.some((component) => (component.monitorIds ?? []).length > 0);
   const monitors = linked ? store.scan("monitors") : [];
-  const alerts = linked ? store.scan("alerts") : [];
+  const alerts = linked ? statusAlerts(store, (Math.floor(now / day) - UPTIME_DAYS + 1) * day) : [];
   const groups: SnapshotGroup[] = [];
   let overall: ComponentStatus = "operational";
   for (const component of components) {
@@ -1020,7 +1033,6 @@ export function statusSnapshot(store: SnapshotStore, now: number): StatusSnapsho
         b.publishedAt - a.publishedAt,
     );
   for (const row of active) overall = worseStatus(overall, row.impact);
-  const since = now - STATUS_HISTORY_DAYS * 24 * 60 * 60 * 1000;
   const history = incidents
     .filter((row) => row.status === "resolved" && (row.resolvedAt ?? 0) >= since)
     .sort((a, b) => (b.resolvedAt ?? 0) - (a.resolvedAt ?? 0))

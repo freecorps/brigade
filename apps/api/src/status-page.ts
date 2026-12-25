@@ -7,6 +7,7 @@ import {
   newId,
   statusPageArgs,
   statusSnapshot,
+  statusAlerts,
   STATUS_PAGE_ID,
   uptimeMoving,
   type Actor,
@@ -465,7 +466,7 @@ export class StatusPublisher {
     const linked = new Set(
       store.scan("status_components").flatMap((component) => component.monitorIds ?? []),
     );
-    if (linked.size > 0 && uptimeMoving(linked, store.scan("alerts"))) {
+    if (linked.size > 0 && uptimeMoving(linked, statusAlerts(store, Number.MAX_SAFE_INTEGER))) {
       return Math.min(midnight, pushedAt + STATUS_OUTAGE_REFRESH_MS);
     }
     return midnight;

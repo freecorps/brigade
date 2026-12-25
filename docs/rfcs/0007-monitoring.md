@@ -521,3 +521,11 @@ results (a new monitor is up on its first success).
   cannot be checked over TCP.
 - Targets hosted on the same Cloudflare account are reached through Cloudflare's network; this checks the public path
   through Cloudflare, not the origin directly. Add a separate check against the origin when needed.
+
+### Monitor service
+
+HTTP, TCP and heartbeat monitors may name one service. An edit affects future alerts. An alert retains the
+association it fired with through recovery. Explicit live services on a route take precedence at declaration,
+otherwise the monitor supplies the service, including when a route fails. Existing groups keep their incident's
+services. A deleted service is ignored on new declarations. Existing incidents retain the id. The normal
+incident policy order applies, including service before monitor and the workspace fallback.

@@ -241,6 +241,7 @@ export type MonitorDraft = {
   regions: ProbeRegion[];
   /** The escalation policy its incidents page through; empty: the workspace's default. */
   policyId: string;
+  serviceId: string;
   severity: Severity;
   /** Regions that must agree; empty: a majority. */
   quorum: string;
@@ -264,6 +265,7 @@ export const EMPTY_DRAFT: MonitorDraft = {
   graceSeconds: "300",
   regions: ["enam", "weur"],
   policyId: "",
+  serviceId: "",
   severity: MONITOR_INCIDENT_SEVERITY,
   quorum: "",
   consecutiveChecks: "",
@@ -301,6 +303,7 @@ export function checkDraft(draft: MonitorDraft, id: string): CheckedDraft {
     name: draft.name,
     intervalSeconds: wholeNumber(draft.intervalSeconds),
     policyId: draft.policyId === "" ? null : draft.policyId,
+    ...(draft.serviceId && { serviceId: draft.serviceId }),
     severity: draft.severity,
   };
   // The quorum's own rule (no more than the regions) comes from the mutation's validator, through `issues` below.
@@ -422,6 +425,7 @@ const DRAFT_FIELDS: readonly DraftField[] = [
   "quorum",
   "consecutiveChecks",
   "policyId",
+  "serviceId",
 ];
 
 /**
@@ -528,6 +532,7 @@ export function draftFromRow(row: MonitorRow): MonitorDraft {
     regions: row.kind === "heartbeat" ? EMPTY_DRAFT.regions : [...row.regions],
     // Rows from before policies per monitor have none: the default.
     policyId: row.policyId ?? "",
+    serviceId: row.serviceId ?? "",
     severity: settings.severity,
     quorum: number(settings.quorum, ""),
     consecutiveChecks: number(settings.consecutiveChecks, ""),
@@ -583,10 +588,10 @@ export function checkEdit(draft: MonitorDraft, row: MonitorRow): CheckedEdit {
   const checked = checkDraft({ ...draft, kind: row.kind }, row.id);
   if (!checked.ok) return checked;
   if (checked.kind === "heartbeat") {
-    const { id, name, intervalSeconds, graceSeconds, policyId, severity } = checked.args;
-    const args = { id, name, intervalSeconds, graceSeconds, policyId, severity };
+    const { id, name, intervalSeconds, graceSeconds, policyId, severity, serviceId } = checked.args;
+    const args = { id, name, intervalSeconds, graceSeconds, policyId, severity, serviceId };
     const changed = differs(args, row, ["name", "intervalSeconds", "graceSeconds", ...ALERTING]);
-    return { ok: true, kind: "heartbeat", args: keptPolicy(args, row), changed };
+    return { ok: true, kind: "heartbeat", args: keptLinks(args, row), changed };
   }
   // The shard keeps the regions in `PROBE_REGIONS` order, so the comparison does too.
   const regions = PROBE_REGIONS.filter((region) => checked.args.regions.includes(region));
@@ -598,15 +603,15 @@ export function checkEdit(draft: MonitorDraft, row: MonitorRow): CheckedEdit {
       ...ALERTING,
       ...TCP_TARGET_FIELDS,
     ]);
-    return { ok: true, kind: "tcp", args: keptPolicy(args, row), changed };
+    return { ok: true, kind: "tcp", args: keptLinks(args, row), changed };
   }
   const args = { ...checked.args, regions };
   const changed = differs(args, row, ["name", "intervalSeconds", ...ALERTING, ...TARGET_FIELDS]);
-  return { ok: true, kind: "http", args: keptPolicy(args, row), changed };
+  return { ok: true, kind: "http", args: keptLinks(args, row), changed };
 }
 
 /** What an edit may change without starting the checks over, besides the name and the interval. */
-const ALERTING = ["policyId", "severity", "quorum", "consecutiveChecks"] as const;
+const ALERTING = ["serviceId", "policyId", "severity", "quorum", "consecutiveChecks"] as const;
 
 /** `row`'s values with its settings' defaults filled in, as the shard compares them (`monitorSettings`). */
 function current(row: MonitorRow): Record<string, unknown> {
@@ -635,8 +640,13 @@ export function stalePolicy(
   return !policies.some((policy) => policy.id === sent.policyId);
 }
 
-/** `args` without `policyId` when it is the row's: an edit that leaves it out keeps the monitor's. */
-function keptPolicy<T extends { policyId?: string | null }>(args: T, row: MonitorRow): T {
+/** Leave unchanged links out so concurrent edits survive, send null for an explicit unlink. */
+function keptLinks<T extends { policyId?: string | null; serviceId?: string | null }>(
+  args: T,
+  row: MonitorRow,
+): T {
+  if ((args.serviceId ?? null) === (row.serviceId ?? null)) delete args.serviceId;
+  else args.serviceId ??= null;
   if (args.policyId !== (row.policyId ?? null)) return args;
   const { policyId: _kept, ...rest } = args;
   return rest as T;

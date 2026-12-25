@@ -1,3 +1,4 @@
+import { catalogText } from "@/lib/catalog";
 import { m } from "@freecorps/brigade-i18n";
 import { severityName } from "@freecorps/brigade-i18n/incident";
 import {
@@ -93,6 +94,7 @@ const FIELD_KEYS: Record<DraftField, string> = {
   quorum: "quorum",
   consecutiveChecks: "consecutive",
   policyId: "policy",
+  serviceId: "policy",
 };
 
 /** A header row's inputs: the Field input's look, without its label (each has an aria-label). */
@@ -142,12 +144,14 @@ export type DiscardPrompt = { onDiscard: () => void; onKeep: () => void; asked: 
 export function MonitorForm({
   mode,
   policies,
+  services = [],
   onCancel,
   onChanged,
   discard,
 }: {
   mode: MonitorFormMode;
   policies: readonly EscalationPolicyRow[];
+  services?: readonly { id: string; name: string }[];
   onCancel: () => void;
   onChanged?: (changed: boolean) => void;
   discard?: DiscardPrompt | null;
@@ -166,6 +170,7 @@ export function MonitorForm({
   const regionsId = useId();
   const methodId = useId();
   const policyId = useId();
+  const serviceId = useId();
   const policyHintId = useId();
   const policyErrorId = useId();
   const keywordModeId = useId();
@@ -240,6 +245,12 @@ export function MonitorForm({
     if (sending) return;
     // What is sent: an edit goes out rebased on the live row (fields left alone take its values).
     const sent = mode.kind === "edit" ? rebaseDraft(draft, initial, mode.row) : draft;
+    if (
+      sent.serviceId &&
+      sent.serviceId !== editing?.serviceId &&
+      !services.some((service) => service.id === sent.serviceId)
+    )
+      return refuse(["serviceId"]);
     // A policy picked here and deleted while the form was open: the shard would refuse it.
     if (stalePolicy(sent, mode.kind === "edit" ? mode.row : null, policies)) {
       return refuse(["policyId"]);
@@ -727,6 +738,28 @@ export function MonitorForm({
                   {severityName(severity)}
                 </option>
               ))}
+            </select>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor={serviceId} className="text-sm font-medium">
+              {catalogText("services_label")}
+            </label>
+            <select
+              id={serviceId}
+              aria-invalid={invalid.has("serviceId") || undefined}
+              className={SELECT}
+              value={draft.serviceId}
+              onChange={(event) => set("serviceId", event.target.value)}
+            >
+              <option value="">{catalogText("no_services")}</option>
+              {services.map((service) => (
+                <option key={service.id} value={service.id}>
+                  {service.name}
+                </option>
+              ))}
+              {draft.serviceId && !services.some((one) => one.id === draft.serviceId) && (
+                <option value={draft.serviceId}>{m.escalation_text(GONE)}</option>
+              )}
             </select>
           </div>
           <div className="flex min-w-0 flex-col gap-1.5">

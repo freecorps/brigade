@@ -172,7 +172,12 @@ function releaseAlerts(
     events.push({
       type: "alert.resolved",
       subject: row.id,
-      data: { id: row.id, monitorId: row.monitorId, reason: "incident_closed" },
+      data: {
+        id: row.id,
+        monitorId: row.monitorId,
+        ...(row.serviceId && { serviceId: row.serviceId }),
+        reason: "incident_closed",
+      },
     });
   }
   return events;

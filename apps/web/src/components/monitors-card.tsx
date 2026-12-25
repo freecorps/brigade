@@ -108,6 +108,7 @@ export function MonitorsCard() {
   // Owners and admins; everyone else reads.
   const manage = can(role, "monitor:manage");
   const { rows, status, error } = useQuery("monitors.all", {});
+  const services = useQuery("services.all", {}).rows;
   const policies = useQuery("escalationPolicies.all", {}).rows;
   const members = useQuery("members.all", {}).rows;
   const [settings] = useQuery("monitors.cap", {}).rows;
@@ -388,6 +389,7 @@ export function MonitorsCard() {
         {adding ? (
           <MonitorForm
             mode={{ kind: "create", full: monitorsFull(rows.length, cap), cap, onCreate }}
+            services={services}
             policies={policies}
             onCancel={close}
             onChanged={onChanged}
@@ -431,7 +433,16 @@ export function MonitorsCard() {
               now={now}
               userId={userId}
               members={members}
-              policy={monitorPolicy(row, policies)}
+              policy={monitorPolicy(
+                {
+                  ...row,
+                  policyId:
+                    services.find((s) => s.id === row.serviceId)?.escalationPolicyId ??
+                    row.policyId,
+                },
+                policies,
+              )}
+              service={services.find((s) => s.id === row.serviceId)?.name}
               actions={monitorActions(role, row)}
               onPause={onPause}
               onEdit={onEdit}
@@ -439,6 +450,7 @@ export function MonitorsCard() {
                 editing === row.id ? (
                   <MonitorForm
                     mode={editMode(row)}
+                    services={services}
                     policies={policies}
                     onCancel={() => closeEdit(row.id)}
                     onChanged={onChanged}
@@ -618,6 +630,7 @@ function MonitorItem({
   userId,
   members,
   policy,
+  service,
   actions,
   onPause,
   onEdit,
@@ -631,6 +644,7 @@ function MonitorItem({
   members: readonly MemberRow[];
   /** Which escalation policy its incidents page through (`monitorPolicy`). */
   policy: MonitorPolicy;
+  service: string | undefined;
   /** What this member may do here (`monitorActions`): none for responders and viewers. */
   actions: readonly MonitorAction[];
   onPause: (row: MonitorRow) => void;
@@ -740,7 +754,8 @@ function MonitorItem({
         )}
         <p className="flex min-w-0 items-start gap-1.5 text-sm text-muted-foreground">
           <BellRingIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 opacity-70" />
-          <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {service && <span className="font-medium text-foreground">{service} · </span>}
             {m.monitor_policy({
               kind: policy.kind,
               name: policy.kind === "none" ? "" : policy.name,
@@ -759,7 +774,7 @@ function MonitorItem({
         {line ? <p className="text-muted-foreground">{line}</p> : null}
       </div>
       {actions.length > 0 ? (
-        <div className="col-start-2 row-start-1 flex gap-1 justify-self-end md:col-auto">
+        <div className="col-span-2 flex flex-wrap gap-1 justify-self-end min-[400px]:col-span-1 min-[400px]:col-start-2 min-[400px]:row-start-1 md:col-auto">
           {actions.includes("edit") ? (
             <Button
               variant="ghost"

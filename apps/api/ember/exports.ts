@@ -10,6 +10,7 @@ import {
   allows,
   exportEntries,
   exportOpening,
+  selectExportRange,
   isRole,
   type Actor,
   type ExportScope,
@@ -25,23 +26,71 @@ const ws = { workspaceId: v.string() };
  */
 export const EXPORT_ENTRIES_BATCH = 1;
 
-/** The export's checks, its slot of the hourly limit, the file's opening and the incidents' ids. */
+function authorized(
+  c: MutationCtx,
+  input: { workspaceId: string; actor: Actor },
+):
+  | { ok: true; shard: ReturnType<typeof emberWorkspace>["shard"]; acting: Actor }
+  | { ok: false; code: string } {
+  const { shard } = emberWorkspace(c);
+  if (shard.workspace() !== input.workspaceId) return { ok: false, code: "not_found" };
+  const acting = shard.tokenActor(input.actor, c.now);
+  if (!acting) return { ok: false, code: "unauthenticated" };
+  if (shard.gone(acting.by ?? acting.id, c.now)) return { ok: false, code: "not_a_member" };
+  if (!isRole(acting.role) || !allows(acting, "data:export")) {
+    return { ok: false, code: "forbidden" };
+  }
+
+  return { ok: true, shard, acting };
+}
+
+const PAGE = 512;
+
+/** IDs are client generated. Filter by declaration time and sort globally in the Worker. */
+export const range = internalMutationGeneric({
+  args: { ...ws, actor: v.unsafeAny(), scope: v.unsafeAny(), after: v.string() },
+  handler(ctx, input: { workspaceId: string; actor: Actor; scope: ExportScope; after: string }) {
+    const access = authorized(ctx as MutationCtx, input);
+    if (!access.ok) return access;
+    if (input.scope.kind !== "range") throw new Error("Expected a date range");
+    const rows = access.shard.store.rangeAscending(
+      "incidents",
+      input.after ? input.after + "\0" : "",
+      "~",
+      PAGE,
+    );
+    const matches = selectExportRange(rows, input.scope).map(({ id, declaredAt }) => ({
+      id,
+      declaredAt,
+    }));
+    return { ok: true, matches, after: rows.length === PAGE ? rows.at(-1)!.id : null };
+  },
+});
+
+/** Reserve once, after the Worker has collected the bounded date selection. */
 export const start = internalMutationGeneric({
-  args: { ...ws, actor: v.unsafeAny(), scope: v.unsafeAny(), id: v.string() },
+  args: {
+    ...ws,
+    actor: v.unsafeAny(),
+    scope: v.unsafeAny(),
+    id: v.string(),
+    selected: v.optional(v.array(v.string())),
+  },
   handler: (
     ctx,
-    input: { workspaceId: string; actor: Actor; scope: ExportScope; id: string },
+    input: {
+      workspaceId: string;
+      actor: Actor;
+      scope: ExportScope;
+      id: string;
+      selected?: string[];
+    },
   ): { ok: true; opening: string; incidentIds: string[] } | { ok: false; code: string } => {
     const c = ctx as MutationCtx;
-    const { shard } = emberWorkspace(c);
-    if (shard.workspace() !== input.workspaceId) return { ok: false, code: "not_found" };
-    const acting = shard.tokenActor(input.actor, c.now);
-    if (!acting) return { ok: false, code: "unauthenticated" };
-    if (shard.gone(acting.by ?? acting.id, c.now)) return { ok: false, code: "not_a_member" };
-    if (!isRole(acting.role) || !allows(acting, "data:export")) {
-      return { ok: false, code: "forbidden" };
-    }
-    const opened = exportOpening(shard.store, input.scope, c.now);
+    const access = authorized(c, input);
+    if (!access.ok) return access;
+    const { shard, acting } = access;
+    const opened = exportOpening(shard.store, input.scope, c.now, input.selected);
     if (!opened.ok) return opened;
     const { result } = shard.mutate({
       clientId: "api",

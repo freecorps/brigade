@@ -257,6 +257,22 @@ describe("createEmberStore", () => {
     expect(ids).toEqual(["n12", "n13", "n14"]);
   });
 
+  test("rangeAscending reads one page and merges this transaction's writes", () => {
+    const { tx } = shard({ rowsRead: 20 });
+    tx((store) => {
+      for (let i = 0; i < 100; i++) store.insert("notes", note(`n${String(i).padStart(2, "0")}`));
+    });
+    tx((store) => {
+      const page = (from: string) =>
+        (store as EmberStore<Tables>).rangeAscending("notes", from, "n~", 3).map((row) => row.id);
+      expect(page("n")).toEqual(["n00", "n01", "n02"]);
+      store.delete("notes", "n01");
+      store.insert("notes", note("n02a"));
+      expect(page("n")).toEqual(["n00", "n02", "n02a"]);
+      expect(page("n02a\0")).toEqual(["n03", "n04", "n05"]);
+    });
+  });
+
   test("rangeDescending reads the newest `limit` rows off the index, and sees this call's writes", () => {
     // 100 rows, a 30-row read limit: reading the whole range would go past it.
     const { tx } = shard({ rowsRead: 30 });

@@ -191,6 +191,11 @@ framework-light.
   read from Ember once, a row once, and an id range once (a range inside one already read is not read again; one
   that only partly overlaps it is); that keeps every mutation of today's suite under the limit. A workspace with more than 16,384
   rows in a table some mutation scans needs that mutation's reads narrowed to an index first.
+  Drafts on long timelines look up the first 50 and last 2,000 sequence numbers directly. The
+  unpadded keys sort lexically. Date exports read 512 incident IDs and rows per transaction,
+  filter on server declaration time, and sort at most 500 matches in the Worker before reserving
+  a slot. Each page observes its own transaction. Concurrent declarations behind the cursor
+  can appear on the next export. A single exported incident still needs to fit one transaction.
 - **Tested on both stores.** `packages/schema`'s tests run twice: as they are, and with `createMemoryStore` backed by
   a real Ember shard engine (`vite.ember.config.ts`, on `node:sqlite`), so every mutation and query test runs its
   `apply` over Ember's `ctx.db` too.

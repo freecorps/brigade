@@ -355,10 +355,10 @@ describe("drafting a postmortem with Workers AI", () => {
     expect(parseDraft({ response: "{}" }, BUILTIN_LAYOUT)).toBeUndefined();
   });
 
-  test("a timeline of 10,000 entries is cut to fit, measuring the whole source at most twice", () => {
+  test("a timeline of 20,000 entries is cut to fit, measuring the whole source at most twice", () => {
     const store = createMemoryStore<BrigadeTables>();
     const at = Date.UTC(2026, 9, 26, 12);
-    const entries = 10_000;
+    const entries = 20_000;
     store.insert("incidents", {
       id: INC,
       number: 1,
@@ -381,7 +381,11 @@ describe("drafting a postmortem with Workers AI", () => {
       } as TimelineRow);
     }
     const stringify = vi.spyOn(JSON, "stringify");
+    const range = vi.spyOn(store, "range");
+    const get = vi.spyOn(store, "get");
     const source = draftSource(store, INC, "en")!;
+    expect(range).not.toHaveBeenCalled();
+    expect(get.mock.calls.filter(([table]) => table === "timeline")).toHaveLength(2050);
     // The whole source is measured once (plus once for the room it leaves), not once per entry dropped.
     const wholes = stringify.mock.calls.filter(
       ([value]) => typeof value === "object" && value !== null && "omitted" in value,

@@ -7,6 +7,7 @@
 import {
   EXPORT_CLOSING,
   MAX_EXPORT_BYTES,
+  MAX_EXPORT_INCIDENTS,
   newId,
   type Actor,
   type ExportScope,
@@ -67,9 +68,37 @@ export function emberExports(env: { SHARD: Env["SHARD"] }): WorkspaceExports {
   return {
     async buildExport(workspaceId, actor, scope) {
       const id = newId("exp", Date.now(), (n) => crypto.getRandomValues(new Uint8Array(n)));
+      let selected: string[] | undefined;
+      if (scope.kind === "range") {
+        const matches: { id: string; declaredAt: number }[] = [];
+        let after: string | null = "";
+        do {
+          const page:
+            | { ok: true; matches: typeof matches; after: string | null }
+            | { ok: false; code: string } = await emberMutation(env, workspaceId, "exports:range", {
+            workspaceId,
+            actor,
+            scope,
+            after,
+          });
+          if (!page.ok) return page;
+          matches.push(...page.matches);
+          if (matches.length > MAX_EXPORT_INCIDENTS) return { ok: false, code: "limit_reached" };
+          after = page.after;
+        } while (after !== null);
+        selected = matches
+          .sort((a, b) => a.declaredAt - b.declaredAt || (a.id < b.id ? -1 : 1))
+          .map((row) => row.id);
+      }
       const started = await emberMutation<
         { ok: true; opening: string; incidentIds: string[] } | { ok: false; code: string }
-      >(env, workspaceId, "exports:start", { workspaceId, actor, scope, id });
+      >(env, workspaceId, "exports:start", {
+        workspaceId,
+        actor,
+        scope,
+        id,
+        ...(selected && { selected }),
+      });
       if (!started.ok) return started;
       const encoder = new TextEncoder();
       const parts: Uint8Array[] = [];

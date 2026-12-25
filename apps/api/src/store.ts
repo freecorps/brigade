@@ -115,6 +115,21 @@ export class SqlStore implements Store<BrigadeTables> {
     return rows.sort(byId);
   }
 
+  rangeAscending<T extends TableName>(
+    table: T,
+    from: string,
+    to: string,
+    limit: number,
+  ): BrigadeTables[T][] {
+    return this.exec<{ data: string }>(
+      "select data from store_rows where tbl = ? and id >= ? and id < ? order by id limit ?",
+      checked(table),
+      from,
+      to,
+      Math.max(0, limit),
+    ).map((row) => JSON.parse(row.data) as BrigadeTables[T]);
+  }
+
   /** Reads off the `(tbl, id)` primary key, so only the range's rows. */
   range<T extends TableName>(table: T, from: string, to: string): BrigadeTables[T][] {
     const rows = this.exec<{ data: string }>(

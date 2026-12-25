@@ -11,12 +11,15 @@ import {
 } from "cloudflare:test";
 import { generateRecipient, toBase64url } from "@freecorps/brigade-push";
 import {
+  checkJsonSchema,
   INCIDENT_SCAN_CAP,
   newId,
   type Actor,
   type Permission,
   type PublicIncident,
 } from "@freecorps/brigade-schema";
+import { createClient } from "@freecorps/brigade-sdk";
+import published from "../../../docs/api/openapi.json?raw";
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 import { forgetAllTokens } from "../src/api-tokens.ts";
 import { consumeEvents, type Fetch } from "../src/notify.ts";
@@ -223,6 +226,46 @@ async function onCall(t: Team): Promise<Map<string, string>> {
 }
 
 describe("declaring through the API", () => {
+  test("SDK connector retries match the published contract and page once", async () => {
+    const t = await team();
+    const phones = await onCall(t);
+    const { token } = await mint(t, t.ana, ["incident:declare"]);
+    const contract = JSON.parse(published);
+    const operation = contract.paths["/workspaces/{workspaceId}/incidents"].post;
+    expect(operation.operationId).toBe("declareIncident");
+    const idempotencyKey = "connector:synthetic-42";
+    const client = createClient({
+      baseUrl: ORIGIN,
+      token,
+      fetch: async (request) => {
+        expect(request.method).toBe("POST");
+        expect(new URL(request.url).pathname).toBe(`/workspaces/${t.id}/incidents`);
+        expect(request.headers.get("Idempotency-Key")).toBe(idempotencyKey);
+        const input = operation.requestBody.content["application/json"].schema;
+        expect(checkJsonSchema(input, await request.clone().json(), contract)).toEqual([]);
+        const response = await exports.default.fetch(request);
+        expect(response.status).toBe(201);
+        const output = operation.responses[201].content["application/json"].schema;
+        expect(checkJsonSchema(output, await response.clone().json(), contract)).toEqual([]);
+        return response;
+      },
+    });
+    const declare = () =>
+      client.declareIncident(
+        t.id,
+        { title: "Synthetic checkout failure", severity: "sev1" },
+        { idempotencyKey },
+      );
+    const first = await declare();
+    expect((await declare()).incident.id).toBe(first.incident.id);
+    const events = await declares(t);
+    expect(events).toHaveLength(1);
+    const hook = relay();
+    await deliver(events[0]!, hook.send);
+    await deliver(events[0]!, hook.send);
+    expect(hook.tokens).toEqual([phones.get(t.caio.id)]);
+  });
+
   test("pages exactly as a declare from the dashboard: the same event, the same escalation run, the same phones", async () => {
     const t = await team();
     const phones = await onCall(t);

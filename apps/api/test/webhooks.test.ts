@@ -11,6 +11,7 @@ import {
   runInDurableObject,
 } from "cloudflare:test";
 import { generateRecipient, toBase64url } from "@freecorps/brigade-push";
+import { webhookHealth } from "./connector-health.ts";
 import { verifyWebhook } from "@freecorps/brigade-sdk";
 import {
   newId,
@@ -938,6 +939,44 @@ async function givenUp(t: Team) {
 }
 
 describe("replaying a delivery", () => {
+  test("diagnostics recover after a manual replay without opening or paging twice", async () => {
+    const t = await team();
+    const { id } = await endpoint(t);
+    await phone(t, "c".repeat(64));
+    const event = await declare(t, responder(t));
+    const unavailable = receiver(() => new Response("private-fixture", { status: 503 }));
+    await deliver([event], unavailable.send);
+    for (let count = 2; count <= WEBHOOK_MAX_ATTEMPTS; count++) {
+      await deliver(await redrive(t), unavailable.send);
+    }
+    expect(unavailable.pushes).toHaveLength(1);
+    expect(webhookHealth(await row(t, id))).toEqual({
+      connector: "webhook",
+      lastSuccess: null,
+      category: "unavailable",
+      next: "verify_recovery_before_replay",
+    });
+    expect(await attempt(t, "webhook.replay", { id, eventId: event.id }, owner(t))).toMatchObject({
+      ok: true,
+    });
+    const replay = await eventsOf(t, "webhook.replay");
+    const recovered = receiver();
+    await deliver(replay, recovered.send);
+    await deliver(replay, recovered.send, { attempts: 2 });
+    expect(recovered.received).toHaveLength(1);
+    expect(recovered.received[0]!.headers["webhook-id"]).toBe(event.id);
+    expect(recovered.pushes).toHaveLength(0);
+    expect(await eventsOf(t, "incident.declared")).toHaveLength(1);
+    expect(await t.withShard((shard) => shard.store.scan("incidents").length)).toBe(1);
+    const current = await row(t, id);
+    expect(webhookHealth(current)).toEqual({
+      connector: "webhook",
+      lastSuccess: current.recent[0]!.at,
+      category: "healthy",
+      next: "none",
+    });
+  }, 30000);
+
   test("sends a given-up delivery once more: the same body and webhook-id, signed afresh", async () => {
     const t = await team();
     const { id, secret, event, failing } = await givenUp(t);

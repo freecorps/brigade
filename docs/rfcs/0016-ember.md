@@ -271,7 +271,7 @@ optimistic update per mutation that runs `apply` over the cached rows.
 the hooks use (`query`, `mutate`, `newId`, the connection state), over `@freecorps/ember-client`: a named query is a
 subscription to `workspace:query`, a named mutation a call of `workspace:mutate`, with one Ember client per workspace
 (a token is for one shard). Its optimistic update is the same for every mutation: Brigade's `apply` over the rows the
-loaded queries hold, then each loaded query evaluated again over the result, with the actor and time of its first run
+loaded queries hold, then every query on each written table evaluated again, with the actor and time of its first run
 on every re-run, which is what `SyncClient` does over its confirmed rows. No card changes. The dashboard asks
 `POST /api/ember-token/:workspace` before it opens a workspace: a token means Ember (and is the client's first one),
 anything else (409 on `WorkspaceDO`, 404 on an instance from before Ember, an error) means Brigade Sync, which the
@@ -753,3 +753,10 @@ reads incidents and alerts resolved within the respective 90-day windows plus ev
 row, including outages that started earlier. This preserves a single snapshot transaction. Its
 window still needs to fit the document limit. Splitting a live snapshot would need a version
 fence to prevent publishing a mix of revisions.
+
+Optimistic writes track the tables touched by the shared mutation, including timeline writes by
+helpers. Each query reads one table. Seeding still visits every loaded row. With active list,
+detail, timeline and directory open, a rename re-evaluates the list and detail (two incident
+candidates), skipping the timeline and 100, 500 or 1,000 unrelated member candidates. Across 51
+renames per synthetic directory in Node with the in-process Ember server, synchronous p95 fell
+from 0.70/2.05/3.07 ms to 0.57/1.11/1.75 ms. Entry-level handset measurements remain open.

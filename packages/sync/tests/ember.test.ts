@@ -38,7 +38,7 @@ function load(db: FakeDb) {
   return { store: createMemoryStore<BrigadeTables>(seed as never), index };
 }
 
-function server() {
+function server(refuseUpdates = false) {
   return new FakeEmberServer({
     queries: {
       "workspace:query": (db, { name, args }) =>
@@ -46,6 +46,8 @@ function server() {
     },
     mutations: {
       "workspace:mutate": (db, { name, args }, ctx) => {
+        if (refuseUpdates && name === "incident.postUpdate")
+          return { ok: false, error: { code: "forbidden", message: "refused" } };
         const { store, index } = load(db);
         const actor: Actor = { kind: "user", id: ctx.identity!.subject, role: "responder" };
         const out = runMutation(mutations, name, args, store, {
@@ -97,6 +99,44 @@ function watch(sync: EmberSyncClient, name: "incidents.active") {
 }
 
 describe("EmberSyncClient", () => {
+  test("overlapping list and detail reads and the timeline follow a write and its refusal", async () => {
+    const fake = server(true);
+    const sync = client(fake);
+    const shard = emberShard(WORKSPACE);
+    try {
+      const id = newId("inc", Date.now(), randomBytes);
+      const list = watch(sync, "incidents.active").handle;
+      const detail = sync.query(WORKSPACE, "incident.byId", { id });
+      const timeline = sync.query(WORKSPACE, "incident.timeline", { id });
+      const other = sync.query(WORKSPACE, "members.all", {});
+      const views = [list, detail, timeline, other];
+      for (const view of views) view.subscribe(() => {});
+      await vi.waitFor(() =>
+        expect(views.every((v) => v.getSnapshot().status === "ready")).toBe(true),
+      );
+      const creating = sync.mutate(WORKSPACE, "incident.declare", { id, title: "Checkout" });
+      expect(detail.getSnapshot().rows).toEqual(list.getSnapshot().rows);
+      expect(other.getSnapshot().pending).toBe(false);
+      expect((await creating).ok).toBe(true);
+      await vi.waitFor(() => expect(detail.getSnapshot().rows[0]?.number).toBe(1));
+      const previous = timeline.getSnapshot().rows;
+      fake.holdMutations(shard);
+      const posting = sync.mutate(WORKSPACE, "incident.postUpdate", { id, body: "Waiting" });
+      expect(timeline.getSnapshot().rows).toHaveLength(previous.length + 1);
+      expect(detail.getSnapshot().rows).toEqual(list.getSnapshot().rows);
+      expect(other.getSnapshot().pending).toBe(false);
+      await vi.waitFor(() => expect(fake.heldMutations(shard)).toBe(1));
+      fake.closeHolding(shard);
+      await vi.waitFor(() => expect(fake.heldMutations(shard)).toBe(1));
+      fake.releaseMutations(shard);
+      expect((await posting).ok).toBe(false);
+      await vi.waitFor(() => expect(timeline.getSnapshot().rows).toEqual(previous));
+      expect(detail.getSnapshot().rows).toEqual(list.getSnapshot().rows);
+    } finally {
+      sync.close();
+    }
+  });
+
   test("a revoked socket asks for a fresh token for the same workspace", async () => {
     const fake = server();
     const token = vi.fn((_workspace: string, options?: { fresh?: boolean }) =>

@@ -769,3 +769,26 @@ connectivity. A blocked write leaves the online client running and warns against
 Sign-out clears the tab's queues. On token refresh the Worker checks the tab's expected session
 against the cookie to prevent replay after another tab signs into a different account. Deploy
 the Worker first. Acknowledgements stay in memory and the dashboard waits for the shard's row.
+
+### Mobile offline read trial (#271)
+
+**Adjust before shipping.** Keep the existing pending-write queue separate. Start with a single read-only
+summary if device testing and a storage review justify it. The phone currently has no Expo SQLite dependency.
+The Node SQLite trial in `offline-summary.test.ts` closed the database, reopened without a network, read a
+60-second-old summary and replaced it with an empty result on reconnect. A two-page volume refused a
+replacement. The server view remains usable. This simulates process restart and disconnection. Native airplane
+mode, protected storage, backup exclusion and removal after a failed delete still need device tests.
+
+- A raw last result is easy to reopen but retains entire incidents and the rotation of other members.
+  In a separate local trial with Ember Offline 0.11.1, `expoSqliteStorage` used a Node SQLite shim for
+  Expo's synchronous methods. Save a confirmed `workspace:query` for `incidents.active`, flush, close,
+  open and load again. With no local query registration, the first identity got one cached row, a second
+  identity got no result and version two replaced the row with an empty list. Brigade dispatches multiple
+  queries through one opaque function. A replica would need an adapter for its row envelopes and permissions.
+  Neither approach automatically supplies a trustworthy wall-clock age for a group of subscriptions.
+- Instead, use the oldest confirmation time of the active, schedule and override results. Persist at most
+  20 incident numbers and severities in server order, the total and the next personal shift's schedule id and
+  times. Show last sync time and age. Discard after 15 minutes, clock reversal, logout, instance, workspace
+  or session change, or admission refusal. Offline revocation can only be observed on reconnect. Hide on
+  reconnect until admission succeeds, invalidate outstanding saves on removal and replace from fresh results.
+  Pending ACKs, pages and cover changes must wait for a server result. Never infer them from the summary.

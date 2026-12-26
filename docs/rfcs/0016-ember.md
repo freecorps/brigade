@@ -850,3 +850,35 @@ for incident existence or a changed row-level grant. A rollout needs admission b
 incident if access can vary within a workspace, revocation on access changes, and client support for
 join/leave and visibility. The illustrative count hides names, but members still receive subject ids.
 Keep the experiment out of production until that disclosure and the user benefit are reviewed.
+
+### Resuming a bounded export (#274)
+
+**Keep the batched Worker for now.** A disposable workerd trial registered Ember Workflows
+0.11.1 with `defineApp().use(workflows)` in `createEmberWorker`, alongside the existing
+`exports` module. A `WorkflowManager` driver ran only on the test workspace. Three synthetic
+incidents fit a single date selection. Both paths used the same incident data throughout the trial.
+
+| Point in the experiment            | Current Worker                                                                           | Workflow                                                                                                                                                                              |
+| ---------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| After the first one-incident batch | The Worker holds the cursor and UTF-8 parts. Throwing before the second read loses both. | The journal held the opening, ordered IDs and first batch. Status reported a pending test event at step index 2. One reservation, zero listings.                                      |
+| Resume                             | Calling `buildExport` again allocated another ID and took a second hourly slot.          | Aborting the shard with `state.abort` and reopening it preserved the journal and counts. Sending the resume event continued at the second incident. Each of the three reads ran once. |
+| Publish                            | The route streams to R2, records the file and tries to delete it on failure.             | Two attempts of one action, one R2 object, one `exports:record` step and one listing. The same reservation covered the entire run.                                                    |
+
+The workflow used `exports:start` once and the count of journaled `exports:entries` steps
+as the cursor. It counted UTF-8 bytes including the closing delimiter against `MAX_EXPORT_BYTES`.
+The publish action wrote the usual workspace/export key with `If-None-Match: *`, then threw to
+simulate losing the response. The retry verified the existing bytes before returning the key.
+The normal authenticated download returned 200 and 2,146 bytes of valid JSON. Comparing the decoded
+file with a fresh Worker build, normalizing only `exportedAt`, preserved every field and array order.
+
+The seven-step run gives durable progress and recovery for a known job ID. A second HTTP submission
+would still need a stable request ID mapped to that job. This small trial journaled private entry
+bodies and assembled one action input in memory. Replaying the growing journal costs quadratic work
+and the full 25 MiB file budget need not fit Ember's argument or journal limits. A separate read
+and write step per incident would already exhaust the default 1,000 steps at 500 incidents.
+
+Reconsider this for recurring interrupted exports if we can stage bounded parts with stable keys,
+journal only offsets and references, and clean up partial objects and journals on failure and
+expiry. Budget scheduler work alongside paging, recheck access on resume and before publication,
+and version the driver so deployments can finish older runs. The existing route avoids that extra
+state and keeps the hourly charge for each new build (RFC 0013).

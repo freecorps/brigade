@@ -822,3 +822,31 @@ deployment must be reversed, pause writes and dispatch, capture the current stat
 write-loss window before restoring affected objects to their pre-deploy bookmarks. Reconcile D1,
 outstanding pages, event ids and consumer receipts before resuming. A Worker rollback alone cannot
 restore data or retract an external delivery.
+
+### Incident viewing trial (#273)
+
+**Defer enabling rooms.** A count of other people viewing could help a handoff, but an attached
+socket can outlive a visible screen. Ask responders whether the count would change their next action
+and whether they would read it as ownership. Feedback is pending. ACK stays an explicit
+`incident.ack` mutation.
+
+In a disposable workerd run on 0.11.1 we added `app: defineApp({ channels })` beside the existing
+function map in `createEmberWorker`. One `incident:*` channel checked the verified session, workspace
+shard, role's `incident:read` and incident id syntax. Two different users negotiated `ephemeral`
+on their workspace sockets and joined the same declared incident. Reading `incident.byId` and
+`incident.timeline` again returned identical results. Removing the responder through the membership
+route delivered a leave to the owner. The two joins generated three server frames (two snapshots and
+one delta), 545 UTF-8 JSON bytes excluding handshake, client frames and transport overhead.
+
+A second harness used Ember Presence's channel helper and the runtime's channel implementation with
+synthetic attachments and a controlled clock. It refused the wrong incident under an extra scoped
+claim, removed a reauthenticated user without access, and closed a silent socket with 4408 at the
+next join after 90,001 ms. Expiry is activity-driven. A background tab answering pings may stay
+present indefinitely. Explicitly leave on hide, navigation and logout, suppress stale counts locally,
+and deduplicate the other subjects across tabs and devices.
+
+Brigade currently registers functions without channels. A pure join predicate cannot query the shard
+for incident existence or a changed row-level grant. A rollout needs admission bound to the authorized
+incident if access can vary within a workspace, revocation on access changes, and client support for
+join/leave and visibility. The illustrative count hides names, but members still receive subject ids.
+Keep the experiment out of production until that disclosure and the user benefit are reviewed.

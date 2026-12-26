@@ -792,3 +792,33 @@ mode, protected storage, backup exclusion and removal after a failed delete stil
   or session change, or admission refusal. Offline revocation can only be observed on reconnect. Hide on
   reconnect until admission succeeds, invalidate outstanding saves on removal and replace from fresh results.
   Pending ACKs, pages and cover changes must wait for a server result. Never infer them from the summary.
+
+### Populated upgrade rehearsal and WorkspaceDO retirement (#272, #216)
+
+The SQLite event suite builds the pre-index workspace schema, writes a member and an incident through
+the named mutations and closes the database with its drain outstanding. Copy the closed file before
+migration. Opening with the current schema retained the incident id, number and both complete events in
+sequence. A second declaration after upgrade survived another reopen. Running the drain against the test
+Queue delivered three event ids in order and zero on a second run. Opening the untouched backup with
+the earlier schema recovered just the first incident and its two pending events. This illustrates both
+lost writes and the risk of resending restored events to consumers that have already accepted them.
+
+CI uses the patched engine for both schemas. In a separate disposable run the old and restored files
+used the 0.11.0 server's `createEngine` and the migrated file used 0.11.1. Keep the previous engine
+isolated from traffic. This exercise covers the SQLite engine and a scheduled handler. The Worker
+suites separately cover Brigade Sync hello/subscribe/mutate/patch, switch-back, provider refusal,
+local dispatch and late Queue replay. They use simulated providers. For Auth see RFC 0017.
+
+**Keep WorkspaceDO.** When D1 is unavailable and the Worker has no engine cached, page routing still
+uses the moved object's forwarding path. Before deleting it, prove a cold fallback with the same
+lease and replay guarantees. Check the engine inventory and sweep lag for each deployment, close the
+remaining transaction budget gaps (#210), repeat the upgrade with runtime jobs and a disposable
+Durable Object restore, and verify current phone delivery and ACK (#275, #276). Preserve the adapter
+for older clients. Retire migration routes and their secrets only after recovery works independently,
+then remove storage in a later migration.
+
+Fix forward after storage conversion, a runtime schema bump or a security update. If an incompatible
+deployment must be reversed, pause writes and dispatch, capture the current state and agree to the
+write-loss window before restoring affected objects to their pre-deploy bookmarks. Reconcile D1,
+outstanding pages, event ids and consumer receipts before resuming. A Worker rollback alone cannot
+restore data or retract an external delivery.

@@ -146,3 +146,13 @@ minting a token (opening or refreshing an app or dashboard socket, so the call s
 socket), the HTTP ack route a notification action calls (`acknowledgeIncident`, the session's cookie), and signing in. So the
 object is on the acknowledge path exactly where D1 is today: an `Auth` object that does not answer fails an ack as a
 D1 that does not answer does, and step 2's tests cover both acks against it.
+
+### Auth recovery rehearsal (#272)
+
+On a disposable Auth object the Worker suite creates an account, requests and consumes the reset link
+through the test mail sink and checks the original session and password stop working. Signing in with
+the replacement password returns the same user id and D1 reports a verified user. This covers the
+current Auth build. Rehearse a populated Auth object upgrade and restore separately from the workspace
+database. Switching back to D1 can revive an old password or strand an account created on the object.
+Keep Auth authoritative, fix forward and verify session invalidation and the user-copy journal before
+admitting traffic after recovery.

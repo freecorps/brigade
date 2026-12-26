@@ -1,12 +1,17 @@
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   createEngine,
+  defineSchema,
+  defineTable,
   internalMutationGeneric,
   makeFunctionReference,
   v,
   type MutationCtx,
 } from "@freecorps/ember-server";
 import { createNodeSqliteDriver } from "@freecorps/ember-server/testing";
-import { newId, type Actor } from "@freecorps/brigade-schema";
+import { EMBER_ROW_INDEX, newId, type Actor } from "@freecorps/brigade-schema";
 import { describe, expect, test } from "vite-plus/test";
 import {
   DRAIN_BATCH_BYTES,
@@ -41,11 +46,15 @@ const big = internalMutationGeneric({
   },
 });
 
-function shard() {
+function shard(
+  path = ":memory:",
+  definition: Parameters<typeof createEngine>[0]["schema"] = schema,
+) {
+  const driver = createNodeSqliteDriver(path);
   let clock = T;
   const engine = createEngine({
-    schema,
-    driver: createNodeSqliteDriver(),
+    schema: definition,
+    driver,
     functions: { workspace, local, events, test: { big } },
     now: () => clock,
   });
@@ -64,7 +73,13 @@ function shard() {
       },
       { identity: { subject: "usr_ana", claims: { role: "owner", ws: WS } } },
     );
-  return { engine, server, declare, tick: (ms: number) => (clock += ms) };
+  return {
+    engine,
+    close: () => driver.close(),
+    server,
+    declare,
+    tick: (ms: number) => (clock += ms),
+  };
 }
 
 const drains = (out: { scheduled: { fn: string }[] }) =>
@@ -148,6 +163,82 @@ describe("the drain itself", () => {
     const sent = await drain.handler(ctx, attempt === undefined ? {} : { attempt });
     return { sent, scheduled };
   }
+
+  test("upgrade a populated shard, reopen, deliver its backlog and restore the cold backup", async ({
+    onTestFinished,
+  }) => {
+    const directory = mkdtempSync(join(tmpdir(), "upgrade-"));
+    const path = join(directory, "workspace.db");
+    const backup = join(directory, "backup.db");
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+
+    // The pre-index schema kept the same event and ledger tables.
+    const row = () =>
+      defineTable({ id: v.string(), data: v.string() }).index(EMBER_ROW_INDEX, ["id"]);
+    const previous = defineSchema({
+      shards: schema.shards,
+      privateSql: schema.privateSql,
+      tables: {
+        ...schema.tables,
+        alerts: row(),
+        status_incidents: row(),
+        escalation_timers: row(),
+        follow_ups: row(),
+      },
+    });
+    const active = (s: ReturnType<typeof shard>) =>
+      s.engine.runQuery(
+        "workspace:query",
+        { name: "incidents.active", args: {} },
+        { identity: { subject: owner.id, claims: { role: "owner", ws: WS } } },
+      ).value;
+    const pending = (s: ReturnType<typeof shard>) =>
+      s.engine.runQuery("events:pending", {}).value as { bodies: { id: string }[] };
+    const old = shard(path, previous);
+    expect(drains(old.server("workspace.create", { id: WS, name: "Demo" }))).toBe(1);
+    old.server("member.sync", { id: owner.id, name: "Ana", role: "owner" });
+    expect(old.declare(1).value).toEqual({ ok: true });
+    const before = active(old);
+    expect(before).toMatchObject({
+      ok: true,
+      rows: [{ id: newId("inc", T, (n) => new Uint8Array(n).fill(1)), number: 1 }],
+    });
+    const history = pending(old);
+    expect(history.bodies).toHaveLength(2);
+    old.close();
+    copyFileSync(path, backup);
+
+    const upgraded = shard(path);
+    expect(active(upgraded)).toEqual(before);
+    expect(pending(upgraded)).toEqual(history);
+    expect(upgraded.declare(2).value).toEqual({ ok: true });
+    const after = pending(upgraded);
+    expect(after.bodies.slice(0, 2)).toEqual(history.bodies);
+    expect(after.bodies).toHaveLength(3);
+    upgraded.close();
+
+    const reopened = shard(path);
+    expect(active(reopened)).toMatchObject({
+      ok: true,
+      rows: expect.arrayContaining(
+        [{ number: 1 }, { number: 2 }].map((row) => expect.objectContaining(row)),
+      ),
+    });
+    expect(pending(reopened)).toEqual(after);
+    const ids: string[] = [];
+    const send = async (batch: { body: { id: string } }[]) => {
+      ids.push(...batch.map((m) => m.body.id));
+    };
+    expect((await drainWith(reopened, send)).sent).toBe(3);
+    expect((await drainWith(reopened, send)).sent).toBe(0);
+    expect(ids).toEqual(after.bodies.map((body) => body.id));
+    reopened.close();
+
+    const restored = shard(backup, previous);
+    expect(active(restored)).toEqual(before);
+    expect(pending(restored)).toEqual(history);
+    restored.close();
+  });
 
   test("sends in seq order, deletes what went, and clears the mark", async () => {
     const s = shard();

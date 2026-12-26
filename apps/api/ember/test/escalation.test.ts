@@ -1,4 +1,11 @@
-import { createEngine, queryGeneric, v, type QueryCtx } from "@freecorps/ember-server";
+import {
+  internalMutationGeneric,
+  type MutationCtx,
+  createEngine,
+  queryGeneric,
+  v,
+  type QueryCtx,
+} from "@freecorps/ember-server";
 import { createNodeSqliteDriver } from "@freecorps/ember-server/testing";
 import { MEMBERS_ACTOR, newId, REMINDER_HOUR, type Actor } from "@freecorps/brigade-schema";
 import { describe, expect, test } from "vite-plus/test";
@@ -10,6 +17,7 @@ import * as mailer from "../mailer.ts";
 import * as rest from "../rest.ts";
 import * as members from "../members.ts";
 import * as paging from "../paging.ts";
+import * as tickModule from "../ticks.ts";
 import schema from "../schema.ts";
 import * as workspace from "../workspace.ts";
 
@@ -50,7 +58,8 @@ function shard() {
       mailer,
       rest,
       invitations,
-      test: { rows },
+      ticks: tickModule,
+      test: { rows, seed },
     },
     now: () => clock,
   });
@@ -191,6 +200,74 @@ describe("escalation on Ember", () => {
     expect(s.call("paging:tick", {}).value).toMatchObject({ fired: 0 });
     expect(s.outbox().filter((e) => e.type === "escalation.paged")).toHaveLength(1);
   });
+});
+
+const seed = internalMutationGeneric({
+  args: { start: v.number() },
+  handler(ctx, { start }: { start: number }) {
+    const db = (ctx as MutationCtx).db;
+    for (let n = start; n < start + 100; n++) {
+      const id = "legacy" + n;
+      const data = JSON.stringify({
+        id,
+        incidentId: "old" + n,
+        ownerId: CAIO,
+        dueDate: null,
+        status: n === 0 ? "open" : "done",
+        doneAt: n === 0 ? null : T - 1,
+        createdAt: T,
+      });
+      db.insert("follow_ups", { id, data });
+    }
+  },
+});
+
+test("the open index becomes authoritative only after the last legacy page", () => {
+  const s = shard();
+  const read = (name = "followUps.open", args = {}, ws = WS) =>
+    s.engine.runQuery(
+      "workspace:query",
+      { name, args },
+      { identity: { subject: ANA, claims: { role: "owner", ws } } },
+    );
+  for (let start = 0; start < 1000; start += 100) s.call("test:seed", { start });
+  const before = read();
+  expect(before.value).toMatchObject({ ok: true, rows: [{ id: "legacy0" }] });
+  expect(s.call("ticks:sweep", {}).scheduled.some((job) => job.fn === "ticks:backfill")).toBe(true);
+  const first = s.call("ticks:backfill", {});
+  expect(first.value).toBe(100);
+  expect(read().value).toEqual(before.value);
+  // Drop the scheduled continuation and resume on the next sweep.
+  expect(s.call("ticks:sweep", {}).scheduled.some((job) => job.fn === "ticks:backfill")).toBe(true);
+  for (let i = 1; i < 10; i++) expect(s.call("ticks:backfill", {}).value).toBe(100);
+  expect(s.call("ticks:backfill", {}).value).toBe(0);
+  const after = read();
+  expect(after.value).toEqual(before.value);
+  expect(after.usage!.documentsRead).toBeLessThan(10);
+  expect(before.usage!.documentsRead).toBeGreaterThanOrEqual(1000);
+  expect(read("followUps.open", {}, "unknown").value).toMatchObject({ ok: false });
+  const incidentId = id("inc");
+  s.mutate("incident.declare", { id: incidentId, title: "Offline" });
+  const fields = {
+    id: id("fup"),
+    title: "Check",
+    ownerId: CAIO,
+    dueDate: "2026-11-07",
+    link: null,
+  };
+  const mine = (ownerId: string) => read("followUps.assigned", { ownerId, since: T }).value;
+  expect(s.mutate("followUp.create", { ...fields, incidentId }).value).toEqual({ ok: true });
+  expect(read("incident.followUps", { id: incidentId }).value).toMatchObject({
+    rows: [{ id: fields.id }],
+  });
+  expect(s.mutate("followUp.update", { ...fields, ownerId: EVA }).value).toEqual({ ok: true });
+  expect(mine(CAIO)).toMatchObject({ rows: [{ id: "legacy0" }] });
+  expect(mine(EVA)).toMatchObject({ rows: [{ id: fields.id, status: "open" }] });
+  for (const status of ["done", "open"]) {
+    expect(s.mutate("followUp.setStatus", { id: fields.id, status }).value).toEqual({ ok: true });
+    expect(mine(EVA)).toMatchObject({ rows: [{ id: fields.id, status }] });
+    expect((read().value as { rows: unknown[] }).rows).toHaveLength(status === "done" ? 1 : 2);
+  }
 });
 
 describe("follow-up reminders on Ember", () => {

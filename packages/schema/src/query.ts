@@ -30,6 +30,7 @@ export type QueryDef<
    * scanning the table. Rows outside it never belong to the result, whatever `filter` says.
    */
   range?(args: Args): IdRange;
+  candidates?(store: Store<BrigadeTables>, args: Args): BrigadeTables[T][];
 };
 
 export type IdRange = { from: string; to: string };
@@ -62,6 +63,7 @@ export function defineQuery<
   sort?(a: BrigadeTables[T], b: BrigadeTables[T]): number;
   key?(args: Infer<V>): string;
   range?(args: Infer<V>): IdRange;
+  candidates?(store: Store<BrigadeTables>, args: Infer<V>): BrigadeTables[T][];
 }): QueryDef<Name, Infer<V>, T> {
   // The type already excludes server-only tables; this also catches casts and plain JS callers.
   if (TABLES[def.table].serverOnly) {
@@ -98,7 +100,7 @@ export function evaluateQuery<Args, T extends SyncedTable>(
     const { from, to } = query.range(args);
     candidates = store.range(query.table, from, to);
   } else {
-    candidates = store.scan(query.table);
+    candidates = query.candidates?.(store, args) ?? store.scan(query.table);
   }
   const rows = candidates.filter((row) => query.filter(row, args));
   return query.sort ? rows.sort((a, b) => query.sort!(a, b)) : rows;

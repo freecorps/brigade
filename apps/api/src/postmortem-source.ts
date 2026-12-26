@@ -3,6 +3,7 @@
 // mutation and its Node tests (ember/postmortems.ts). src/postmortem.ts re-exports it.
 
 import {
+  followUpRows,
   formatIncidentNumber,
   prefixRange,
   roleDefinition,
@@ -198,8 +199,7 @@ export function draftSource(
       fields,
     },
     timeline: [],
-    followUps: store
-      .scan("follow_ups")
+    followUps: followUpRows(store, { incidentId })
       .filter((one) => one.incidentId === incidentId)
       .map((one) => ({
         title: one.title,

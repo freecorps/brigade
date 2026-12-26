@@ -17,7 +17,6 @@ import {
   type QueryCtx,
 } from "@freecorps/ember-server";
 import {
-  createEmberStore,
   mutations,
   newId,
   queries,
@@ -42,6 +41,7 @@ import { touchesStatusPage } from "../src/shard.ts";
 import { asksForPage } from "../src/paging.ts";
 import { MEMBER_TOMBSTONE_MS } from "../src/members.ts";
 import { bumpFence } from "./members.ts";
+import { workspaceStore } from "./indexes.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
 
 const TABLE_SET: ReadonlySet<string> = new Set(BRIGADE_TABLES);
@@ -149,7 +149,7 @@ export function run(
   /** The mutation's time, when it must be later than the transaction's (a status page save ordered after the last). */
   at?: number,
 ): MutateResult {
-  const base = shared ?? createEmberStore<BrigadeTables>(ctx.db as never, TABLE_SET);
+  const base = shared ?? workspaceStore(ctx.db as never, TABLE_SET);
   // The tables this mutation writes: a committed one that moved an escalation timer or a reminder arms the tick.
   const written = new Set<string>();
   // Its row changes, for whether the public status page's snapshot is out of date (`touchesStatusPage`): only the
@@ -404,7 +404,7 @@ export const serverMutate = internalMutationGeneric({
 export const query = queryGeneric({
   args: { name: v.string(), args: v.unsafeAny() },
   handler: (ctx: QueryCtx, { name, args }: { name: string; args: unknown }): QueryResult => {
-    const store = createEmberStore<BrigadeTables>(ctx.db as never, TABLE_SET);
+    const store = workspaceStore(ctx.db as never, TABLE_SET);
     const actor = actorOf(ctx.auth.getUserIdentity(), store, ctx.now);
     if (!actor) {
       return { ok: false, error: { code: "forbidden", message: "Not a member of this workspace" } };

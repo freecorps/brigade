@@ -10,6 +10,7 @@ import {
   type MutationCtx,
 } from "@freecorps/ember-server";
 import { EMBER_ROW_INDEX, type EmberRowDoc } from "@freecorps/brigade-schema";
+import { project } from "./indexes.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
 import { JOBS, tickAt, type TickKey } from "./ticks.ts";
 
@@ -55,8 +56,9 @@ export const put = internalMutationGeneric({
     for (const row of input.rows) {
       const doc = find(db, name, row.id);
       if (doc && doc.data === row.data) continue;
-      if (doc) db.patch(doc._id, { data: row.data });
-      else db.insert(name, { id: row.id, data: row.data });
+      const fields = { data: row.data, ...project(name, row.data) };
+      if (doc) db.patch(doc._id, fields);
+      else db.insert(name, { id: row.id, ...fields });
       changed++;
     }
     return changed;

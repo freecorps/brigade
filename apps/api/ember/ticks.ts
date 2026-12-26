@@ -6,6 +6,7 @@
 import { internalMutationGeneric, type MutationCtx } from "@freecorps/ember-server";
 import { nextMaintenanceAt, type BrigadeTables, type Store } from "@freecorps/brigade-schema";
 import type { BrigadeEvent } from "../src/outbox.ts";
+import { project, unindexed } from "./indexes.ts";
 import { PAGE_QUEUE_GRACE_MS } from "../src/paging.ts";
 
 export const TICK = "paging:tick";
@@ -183,6 +184,19 @@ export const sweep = internalMutationGeneric({
     if (again.length > 0) {
       console.error(JSON.stringify({ message: "lost ticks scheduled again", ticks: again }));
     }
+    if (unindexed(c.db, 1).length) c.scheduler.runAt(c.now, "ticks:backfill", {});
     return again;
+  },
+});
+
+/** Rebuild only the derived index keys in a separate transaction, one page at a time. */
+export const backfill = internalMutationGeneric({
+  args: {},
+  handler(ctx) {
+    const c = ctx as MutationCtx;
+    const rows = unindexed(c.db, 100);
+    for (const row of rows) c.db.patch(row._id as never, project("follow_ups", row.data));
+    if (rows.length === 100) c.scheduler.runAt(c.now + 1000, "ticks:backfill", {});
+    return rows.length;
   },
 });

@@ -24,6 +24,19 @@ export default defineSchema({
       TableName,
       ReturnType<typeof rows>
     >),
+    follow_ups: defineTable({
+      id: v.string(),
+      data: v.string(),
+      incident: v.optional(v.string()),
+      state: v.optional(v.string()),
+      owner: v.optional(v.string()),
+      due: v.optional(v.string()),
+      completed: v.optional(v.number()),
+    })
+      .index(EMBER_ROW_INDEX, ["id"])
+      .index("by_incident", ["incident"])
+      .index("by_queue", ["state", "owner", "due"])
+      .index("by_completed", ["owner", "completed"]),
     // A mutation's events, as `BrigadeEvent` envelopes (RFC 0005), written in its transaction and sent to the events
     // Queue by the drain (ember/events.ts).
     // `seq` orders them as the drain sends them (ember/events.ts); the drain deletes what it sent.

@@ -4,7 +4,7 @@
 // server-only ledger (at most one per member per day) and emits `follow_up.reminder_due` through the outbox; the queue
 // consumer's email path sends it. Nothing here is on a paging path.
 
-import { byDue, isDueDate } from "./followups.ts";
+import { followUpRows, byDue, isDueDate } from "./followups.ts";
 import { memberEmailOf } from "./member-email.ts";
 import { defineMutation, fail, ok, type DomainEvent } from "./mutation.ts";
 import type { Store } from "./store.ts";
@@ -85,7 +85,7 @@ type Owner = { dueDates: string[]; settings: MemberSettingsRow | undefined };
  */
 function owners(store: ReadStore): Map<string, Owner> {
   const dueDates = new Map<string, string[]>();
-  for (const row of store.scan("follow_ups")) {
+  for (const row of followUpRows(store)) {
     if (row.status !== "open" || row.ownerId === null || row.dueDate === null) continue;
     const known = dueDates.get(row.ownerId);
     if (known) known.push(row.dueDate);
@@ -186,7 +186,7 @@ export const remindFollowUps = defineMutation({
     if (!choicesOf(store.get("member_settings", args.userId), args.userId).followUpReminders) {
       return fail("conflict", "Reminders are off");
     }
-    const due = followUpsDue(store.scan("follow_ups"), args.userId, args.date);
+    const due = followUpsDue(followUpRows(store, { ownerId: args.userId }), args.userId, args.date);
     if (due.length === 0) return fail("conflict", "Nothing is due");
     const last = store.get("follow_up_reminders", args.userId);
     if (last && last.date >= args.date) return fail("conflict", "Already reminded");

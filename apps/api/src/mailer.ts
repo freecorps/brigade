@@ -8,6 +8,7 @@
 import {
   emailSettings,
   isActive,
+  followUpRows,
   followUpsDue,
   memberEmailOf,
   REMINDER_MAX_LISTED,
@@ -389,7 +390,7 @@ export class Mailer {
     if (!memberEmailOf(store.scan("member_settings"), userId).followUpReminders) {
       return { send: false, reason: "nothing" };
     }
-    const due = followUpsDue(store.scan("follow_ups"), userId, date);
+    const due = followUpsDue(followUpRows(store, { ownerId: userId }), userId, date);
     if (due.length === 0) return { send: false, reason: "nothing" };
     const key = reminderKey(userId, date);
     const claim = this.claim(key, now);

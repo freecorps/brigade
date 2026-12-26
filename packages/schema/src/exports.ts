@@ -1,3 +1,4 @@
+import { followUpRows } from "./followups.ts";
 // Exports (RFC 0013 "Exports"): owners and admins take an incident, or the incidents declared in a date range, out
 // of Brigade as one JSON file. The shard builds the file from its own rows (`buildExport`); the API Worker writes it
 // to R2 and records it here (`export.record`, server-only), so the dashboard lists recent exports and every export is
@@ -365,9 +366,10 @@ export const EXPORT_CLOSING = "]}";
  * comma). An incident deleted since the opening is left out.
  */
 export function exportEntries(store: MutationStore, incidentIds: readonly string[]): string[] {
-  const followUps = store.scan("follow_ups");
   return incidentIds.flatMap((id) => {
     const incident = store.get("incidents", id);
-    return incident ? [JSON.stringify(exportEntry(store, incident, followUps))] : [];
+    return incident
+      ? [JSON.stringify(exportEntry(store, incident, followUpRows(store, { incidentId: id })))]
+      : [];
   });
 }

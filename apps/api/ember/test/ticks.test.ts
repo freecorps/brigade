@@ -5,7 +5,8 @@ import {
   type MutationCtx,
 } from "@freecorps/ember-server";
 import { createNodeSqliteDriver } from "@freecorps/ember-server/testing";
-import { newId } from "@freecorps/brigade-schema";
+import { workspaceStore } from "../indexes.ts";
+import { newId, timerPage, statusAlerts } from "@freecorps/brigade-schema";
 import { describe, expect, test } from "vite-plus/test";
 import schema from "../schema.ts";
 import * as events from "../events.ts";
@@ -32,12 +33,45 @@ const leave = internalMutationGeneric({
   },
 } as never);
 
+const history = internalMutationGeneric({
+  args: { seed: v.boolean() },
+  handler(ctx, { seed }: { seed: boolean }) {
+    const db = (ctx as MutationCtx).db;
+    const store = workspaceStore(db as never, new Set(["escalation_timers", "alerts"]));
+    if (seed) {
+      for (let n = 0; n < 200; n++) {
+        store.insert("escalation_timers", { id: "i" + n, at: T + 200 - n });
+        store.insert("alerts", { id: "a" + n, resolvedAt: n ? T - 1 : null } as never);
+      }
+      db.insert("escalation_timers", { id: "old", data: JSON.stringify({ id: "old", at: T }) });
+      return null;
+    }
+    return {
+      timers: timerPage(store, 51).map((row) => row.at),
+      alerts: statusAlerts(store, T).map((row) => row.id),
+    };
+  },
+});
+test("timers fall back during backfill then take one page with lookahead, keeping long-running outages", () => {
+  const { engine } = shard();
+  engine.runMutation("test:history", { seed: true });
+  const read = () => engine.runMutation("test:history", { seed: false });
+  expect((read().value as { timers: number[] }).timers).toHaveLength(201);
+  expect(engine.runMutation("ticks:backfill", {}).value).toBe(1);
+  const page = read();
+  expect(page.value).toEqual({
+    timers: Array.from({ length: 51 }, (_, n) => T + n),
+    alerts: ["a0"],
+  });
+  expect(page.usage!.documentsRead).toBeLessThan(60);
+});
+
 function shard() {
   let clock = T;
   const engine = createEngine({
     schema,
     driver: createNodeSqliteDriver(),
-    functions: { workspace, local, events, paging, ticks, test: { leave } },
+    functions: { workspace, local, events, paging, ticks, test: { leave, history } },
     now: () => clock,
   });
   engine.migrate();

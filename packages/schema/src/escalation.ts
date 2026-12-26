@@ -21,6 +21,7 @@ import type {
   EscalationPage,
   EscalationReason,
   EscalationPolicyRow,
+  EscalationTimerRow,
   MemberRow,
   OverrideRow,
   ScheduleRow,
@@ -756,3 +757,17 @@ export const repageEscalation = defineMutation({
     );
   },
 });
+
+/** The earliest timers including one lookahead, or all timers on stores without a ready time index. */
+export function timerPage(
+  store: Pick<MutationStore, "scan"> & {
+    timed?(
+      table: "escalation_timers",
+      since: number,
+      limit: number,
+    ): EscalationTimerRow[] | undefined;
+  },
+  limit: number,
+) {
+  return store.timed?.("escalation_timers", 0, limit) ?? store.scan("escalation_timers");
+}

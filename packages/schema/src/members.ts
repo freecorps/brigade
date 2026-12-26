@@ -182,13 +182,14 @@ export const MAX_RECONCILED_MEMBERS = 1000;
  * Brigade role). A copy D1 no longer has is deleted with its devices (`member.removed`, `reconciled`); a copy whose
  * role differs takes D1's (`member.role_changed`); a device whose member D1 no longer has is dropped, and so is one
  * last registered before its member's password was reset (`resetAt`, D1's `user.passwordResetAt`). Members D1
- * has and the shard does not are left to `member.sync` (it needs their name). An empty list changes nothing: a
- * workspace always has an owner, so it can only be a read of the wrong workspace. Nothing to repair is a
+ * has and the shard does not are left to `member.sync` (it needs their name). An empty list requires a
+ * confirmed organization in the same D1 snapshot. Nothing to repair is a
  * `conflict`.
  */
 export const reconcileMembers = defineMutation({
   name: "member.reconcile",
   args: v.object({
+    confirmedEmpty: v.optional(v.boolean()),
     members: v.array(
       v.object({
         id: memberId,
@@ -200,7 +201,8 @@ export const reconcileMembers = defineMutation({
   }),
   permission: "members:manage",
   apply(store, args, ctx) {
-    if (args.members.length === 0) return fail("invalid_args", "No members to reconcile with");
+    if (args.members.length === 0 && !args.confirmedEmpty)
+      return fail("invalid_args", "No members to reconcile with");
     const members: { id: string; role: Role; resetAt: number | null }[] = args.members;
     const roles = new Map<string, Role>(members.map((member) => [member.id, member.role]));
     const events: DomainEvent[] = [];

@@ -88,7 +88,27 @@ async function workspace() {
       });
       expect(result, name).toMatchObject({ ok: true });
     });
+  // Paging reconciles the shard against D1. A known organization without members revokes both devices.
   for (const member of [ana, bia]) {
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(`insert or ignore into "user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+        values (?, ?, ?, 1, ?, ?)`).bind(
+        member.id,
+        member.id,
+        `${member.id}@example.test`,
+        now,
+        now,
+      ),
+      env.DB.prepare(`insert into member (id, "organizationId", "userId", role, "createdAt")
+        values (?, ?, ?, ?, ?)`).bind(
+        newId("mem", Date.now(), random),
+        id,
+        member.id,
+        member.role,
+        now,
+      ),
+    ]);
     await run(member, "member.sync", {
       id: member.id,
       name: member.id.slice(4),

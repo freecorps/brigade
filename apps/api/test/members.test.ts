@@ -477,6 +477,20 @@ describe("how often members may be changed", () => {
 });
 
 describe("DELETE /workspaces/:id/members/:userId: removing and leaving", () => {
+  test("an existing organization emptied in D1 stops paging its former members", async () => {
+    const t = await team();
+    await connect(t, t.caio);
+    await device(t, user(t.caio, "responder"));
+    expect(await paged(t)).toEqual([t.caio.id]);
+    await env.DB.prepare('delete from member where "organizationId" = ?').bind(t.id).run();
+    await t.stub.reconcileMembers();
+    await t.stub.reconcileMembers();
+    expect(await paged(t)).toEqual([]);
+    expect(await t.withShard((shard) => shard.store.scan("members"))).toEqual([]);
+    const removed = await events(t, "member.removed");
+    expect(removed.filter((event) => event.subject === t.caio.id)).toHaveLength(1);
+  });
+
   test("a removed member is deleted from D1 and the shard with every device, and is no longer paged", async () => {
     const t = await team();
     const caio = await connect(t, t.caio);

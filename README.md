@@ -3,26 +3,42 @@
 **Open-source incident management that deploys to your Cloudflare account.**
 Monitors, alerts, on-call, incidents, Slack and native mobile apps — without per-seat pricing.
 
-> 🚧 **Early design phase.** Nothing here is usable yet. Read the plans in [`docs/`](docs/) and join the discussion.
+> 🚧 **In development.** Freecorps runs Brigade in production, including [its own status page](https://status.freecorps.com.br).
+> You can self-host it today, but setup is manual and the mobile apps are not in the stores yet. See [what is missing](#what-is-missing).
 
 [Português (Brasil)](README.pt-BR.md)
 
-## What it will do
+## What it does
 
-- **Monitors** from multiple regions with quorum-based alerting
-- **Alerts** from your own monitors and tools like Grafana, Datadog and Sentry, deduplicated and routed
+- **Monitors** over HTTP, TCP and heartbeat, checked from multiple regions with quorum-based alerting
+- **Alerts** from your own monitors, Grafana, Datadog, Sentry or a generic webhook, deduplicated and routed
 - **Incidents** with severity, status, roles, custom fields and a live timeline
-- **On-call** schedules, overrides and escalation policies
-- **Mobile apps** (iOS/Android) with pager-grade notifications and ack from the lock screen
+- **On-call** schedules, overrides and escalation policies, with a record of who was paged and why
+- **Mobile apps** (iOS/Android) with encrypted pages and pages that ring as a call. On iOS you can acknowledge from the
+  notification
 - **Slack** to declare and run incidents where your team already talks
-- **Status pages** and **postmortems** (with AI-drafted summaries)
+- **Status pages** with email subscriptions, scheduled maintenance, uptime bars and feeds
+- **Follow-ups** and **postmortems**, with optional AI drafts
+- **HTTP API**, signed webhooks and a [TypeScript SDK](packages/sdk) (`@freecorps/brigade-sdk`)
 - **Real-time sync** across web and mobile
-- **Internationalized** from day one (English, Português)
+- **English and Portuguese** in the dashboard, the apps and the status pages
+
+## What is missing
+
+- The iOS and Android apps are not in the App Store or Google Play. Until they are, you can
+  [build your own app and relay](docs/self-hosting/own-app.md).
+- Freecorps' hosted push relay is not open to self-hosters until its terms are final.
+- There is no setup wizard. You create the Cloudflare resources and secrets by hand.
+- Acknowledging from the notification does not work on Android yet.
+
+The [roadmap](docs/roadmap.md) tracks the rest.
 
 ## How it works
 
-Brigade runs entirely on Cloudflare: Workers, Durable Objects (real-time state and sync), D1, Queues and R2.
-See [RFC 0002 — Architecture](docs/rfcs/0002-architecture.md).
+Brigade runs on Cloudflare: Workers, Durable Objects (real-time state and sync), D1, Queues, KV and R2. Current
+clients need workspaces on [Ember](https://github.com/freecorps/ember), our reactive backend for Workers, which the setup
+guide turns on.
+See [RFC 0002, Architecture](docs/rfcs/0002-architecture.md) and [RFC 0016, Brigade on Ember](docs/rfcs/0016-ember.md).
 
 ## Docs
 
@@ -40,6 +56,7 @@ See [RFC 0002 — Architecture](docs/rfcs/0002-architecture.md).
 
 Self-hosting:
 
+- [Set up an instance](apps/api/README.md#self-host-setup)
 - [Installation, app compatibility and release checklist](docs/self-hosting/compatibility.md)
 - [Page your team with the Brigade app](docs/self-hosting/phones.md) (Freecorps' relay, the default)
 - [Run your own app and relay](docs/self-hosting/own-app.md)

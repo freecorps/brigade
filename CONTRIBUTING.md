@@ -4,8 +4,9 @@ Thanks for your interest in Freecorps Brigade!
 
 ## Current state
 
-The project is in its design phase. The best way to help right now is to read the
-[RFCs](docs/rfcs/) and the [open questions](docs/open-questions.md), and open an issue or discussion.
+Brigade is in development, and Freecorps runs it in production. The [README](README.md#what-is-missing) lists what is
+missing. The best way to help right now is to try it, read the [RFCs](docs/rfcs/) and the
+[open questions](docs/open-questions.md), and open an issue.
 
 ## Contributor License Agreement
 

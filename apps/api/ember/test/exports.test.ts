@@ -47,6 +47,23 @@ describe("exports on Ember", () => {
     expect(s.mutate("incident.declare", { id: incident, title: "Checkout is down" })).toEqual({
       ok: true,
     });
+    const day = new Date(T).toISOString().slice(0, 10);
+    const range = {
+      workspaceId: WS,
+      actor: owner,
+      scope: { kind: "range", from: day, to: day },
+      after: "",
+    };
+    expect(s.call("exports:range", range)).toEqual({
+      ok: true,
+      matches: [{ id: incident, declaredAt: T }],
+      after: null,
+    });
+    expect(s.call("exports:range", { ...range, after: incident })).toMatchObject({ matches: [] });
+    expect(s.call("exports:range", { ...range, actor: viewer })).toEqual({
+      ok: false,
+      code: "forbidden",
+    });
     const scope = { kind: "incident", incidentId: incident };
     const started = s.call("exports:start", {
       workspaceId: WS,

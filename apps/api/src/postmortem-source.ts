@@ -141,17 +141,26 @@ export function draftSource(
   const name = (id: string | null) =>
     id === null ? "nobody" : (SYSTEM_NAMES[id] ?? members.get(id) ?? "a teammate");
   const iso = (at: number) => new Date(at).toISOString();
-  const { from, to } = prefixRange(`${incidentId}:`);
-  const entries = store
-    .range("timeline", from, to)
-    .filter((entry) => entry.incidentId === incidentId)
-    .sort((a, b) => a.seq - b.seq);
-  // Only the start and the end are read: the middle of a very long timeline would be dropped below anyway.
-  const skipped = Math.max(0, entries.length - HEAD_ENTRIES - TAIL_ENTRIES);
-  const read =
-    skipped > 0
-      ? [...entries.slice(0, HEAD_ENTRIES), ...entries.slice(entries.length - TAIL_ENTRIES)]
-      : entries;
+  // Timeline keys end in unpadded decimal sequence numbers. Lexicographic tails would lose
+  // entry 10000 in favour of 9999. Only long timelines need individual sequence lookups.
+  const count = incident.timelineSeq ?? 0;
+  const skipped = Math.max(0, count - HEAD_ENTRIES - TAIL_ENTRIES);
+  const read: TimelineRow[] = [];
+  if (skipped > 0) {
+    for (let i = 1; i <= HEAD_ENTRIES + TAIL_ENTRIES; i++) {
+      const seq = i <= HEAD_ENTRIES ? i : i + skipped;
+      const entry = store.get("timeline", `${incidentId}:${seq}`);
+      if (entry?.incidentId === incidentId) read.push(entry);
+    }
+  } else {
+    const { from, to } = prefixRange(`${incidentId}:`);
+    read.push(
+      ...store
+        .range("timeline", from, to)
+        .filter((entry) => entry.incidentId === incidentId)
+        .sort((a, b) => a.seq - b.seq),
+    );
+  }
   const timeline = read.flatMap((entry) => {
     const what = describeEntry(entry, name);
     return what ? [{ at: iso(entry.at), who: name(entry.actor), what }] : [];

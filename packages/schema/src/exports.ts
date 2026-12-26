@@ -80,10 +80,16 @@ export function exportIncidents(
     const row = store.get("incidents", scope.incidentId);
     return row ? [row] : undefined;
   }
+  return selectExportRange(store.scan("incidents"), scope);
+}
+
+export function selectExportRange(
+  rows: IncidentRow[],
+  scope: Extract<ExportScope, { kind: "range" }>,
+) {
   const from = dayStart(scope.from);
   const to = dayStart(scope.to) + DAY_MS;
-  return store
-    .scan("incidents")
+  return rows
     .filter((row) => row.declaredAt >= from && row.declaredAt < to)
     .sort((a, b) => a.declaredAt - b.declaredAt || (a.id < b.id ? -1 : 1));
 }
@@ -336,17 +342,18 @@ export function exportOpening(
   store: MutationStore,
   scope: ExportScope,
   now: number,
+  selected?: string[],
 ):
   | { ok: true; opening: string; incidentIds: string[] }
   | { ok: false; code: "not_found" | "limit_reached" } {
-  const incidents = exportIncidents(store, scope);
-  if (!incidents) return { ok: false, code: "not_found" };
-  if (incidents.length > MAX_EXPORT_INCIDENTS) return { ok: false, code: "limit_reached" };
+  const ids = selected ?? exportIncidents(store, scope)?.map((row) => row.id);
+  if (!ids) return { ok: false, code: "not_found" };
+  if (ids.length > MAX_EXPORT_INCIDENTS) return { ok: false, code: "limit_reached" };
   const head = JSON.stringify(exportHead(store, scope, now));
   return {
     ok: true,
     opening: `${head.slice(0, -1)},"incidents":[`,
-    incidentIds: incidents.map((incident) => incident.id),
+    incidentIds: ids,
   };
 }
 

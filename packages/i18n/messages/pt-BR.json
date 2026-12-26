@@ -1,5 +1,18 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "web_update_state": [
+    {
+      "declarations": ["input state"],
+      "selectors": ["state"],
+      "match": {
+        "state=queued": "Atualização de incidente na fila desta aba. Aguardando o servidor.",
+        "state=temporary": "Mantenha a aba aberta. O Brigade não conseguiu salvar a atualização para recarregar a página.",
+        "state=expired": "Uma atualização salva expirou. Confira a linha do tempo antes de publicar de novo.",
+        "state=refused": "Uma atualização salva foi recusada. Confira a linha do tempo e seu acesso.",
+        "state=*": "O servidor confirmou a atualização salva."
+      }
+    }
+  ],
   "tasks_title": "Minhas tarefas",
   "tasks_recent": "Concluídas nos últimos 30 dias",
   "tasks_done": "Concluir",

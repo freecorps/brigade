@@ -299,6 +299,10 @@ export async function issueEmberToken(
     return json({ error: "unavailable" }, 503, retryHeaders);
   }
   const { actor } = resolved;
+  // The tab may still have pending changes when another tab replaces the session cookie.
+  const expected = request.headers.get("X-Brigade-Session");
+  if (expected !== null && expected !== resolved.sessionId)
+    return json({ error: "unauthenticated" }, 401);
   // A member's token names their session, which the hook checks in D1; only the dev actor (local runs) has none,
   // and it is not a member D1 backs, so it gets no token rather than one every call would refuse.
   if (actor.kind !== "token" && resolved.sessionId === undefined) {

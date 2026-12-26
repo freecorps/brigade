@@ -486,6 +486,7 @@ export declare const timeline_pages_failed: ServerMessages["timeline_pages_faile
 export declare const use_app: ServerMessages["use_app"];
 export declare const verify_notice: ServerMessages["verify_notice"];
 export declare const verify_page: ServerMessages["verify_page"];
+export declare const web_update_state: ServerMessages["web_update_state"];
 export declare const webhook_error: ServerMessages["webhook_error"];
 export declare const webhook_event: ServerMessages["webhook_event"];
 export declare const webhook_events_count: ServerMessages["webhook_events_count"];

@@ -92,6 +92,8 @@ export type EmberSyncClientOptions = {
   token(workspaceId: string, ...args: Parameters<AuthTokenFetcher>): ReturnType<AuthTokenFetcher>;
   /** Who runs optimistic mutations, and with which role; the shard takes the actor from the token. */
   actor: Actor | (() => Actor);
+  /** Wait for an authoritative acknowledgement before showing paging as stopped. */
+  confirmAck?: boolean;
   /** Stable per browser tab (Ember de-duplicates a re-sent mutation by it). Default: Ember's own. */
   clientId?: string;
   /**
@@ -414,6 +416,7 @@ export class EmberSyncClient implements SyncClientLike {
   #optimistic(workspaceId: string): OptimisticUpdate<{ name: string; args: unknown }> {
     const shard = { shard: emberShard(workspaceId) };
     return (store, { name, args }, record) => {
+      if (name === "incident.ack" && this.#options.confirmAck) return;
       const loaded = store.getAllQueries(QUERY_REF, shard) as Loaded[];
       const seed: { [T in keyof BrigadeTables]?: BrigadeTables[T][] } = {};
       const seen = new Set<string>();

@@ -1,3 +1,4 @@
+import { forgetClient } from "@/sync-client";
 import { m } from "@freecorps/brigade-i18n";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { CheckIcon, LoaderCircleIcon, LogOutIcon, RotateCwIcon } from "lucide-react";
@@ -187,7 +188,12 @@ function Invitation({ id, email, verified }: { id: string; email: string; verifi
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            onClick={() => void authClient.signOut().then(() => window.location.reload())}
+            onClick={() =>
+              void authClient.signOut().then(({ error }) => {
+                if (!error || error.status === 401) forgetClient();
+                window.location.reload();
+              })
+            }
           >
             <LogOutIcon aria-hidden />
             {text("sign_out")}

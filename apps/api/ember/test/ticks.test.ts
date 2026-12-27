@@ -33,6 +33,27 @@ const leave = internalMutationGeneric({
   },
 } as never);
 
+const legacyTimers = internalMutationGeneric({
+  args: {},
+  handler(ctx) {
+    const { db } = ctx as MutationCtx;
+    for (let n = 0; n < 201; n++) {
+      const id = "timer" + n;
+      db.insert("escalation_timers", { id, data: JSON.stringify({ id, at: T + 10000 - n }) });
+    }
+  },
+});
+
+test("a paging tick resumes legacy timer batches and arms the earliest deadline", () => {
+  const { engine } = shard();
+  engine.runMutation("test:legacyTimers", {});
+  for (const runAt of [T, T, T + 9800]) {
+    const tick = engine.runMutation("paging:tick", {});
+    expect(tick.usage!.documentsRead).toBeLessThan(240);
+    expect(tick.scheduled).toMatchObject([{ fn: "paging:tick", runAt }]);
+  }
+});
+
 const history = internalMutationGeneric({
   args: { seed: v.boolean() },
   handler(ctx, { seed }: { seed: boolean }) {
@@ -71,7 +92,7 @@ function shard() {
   const engine = createEngine({
     schema,
     driver: createNodeSqliteDriver(),
-    functions: { workspace, local, events, paging, ticks, test: { leave, history } },
+    functions: { workspace, local, events, paging, ticks, test: { leave, history, legacyTimers } },
     now: () => clock,
   });
   engine.migrate();

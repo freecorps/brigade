@@ -61,7 +61,11 @@ export const TOKEN_KIND = "token";
  * `WorkspaceDO.tokenActor` does: a demotion the shard already ran holds at once, not only once the token's claims
  * catch up (up to 5 minutes). A member without a copy yet keeps the claim's role: their first `member.sync` writes it.
  */
-function lowered(store: Pick<Store<BrigadeTables>, "get">, memberId: string, role: Role): Role {
+export function lowered(
+  store: Pick<Store<BrigadeTables>, "get">,
+  memberId: string,
+  role: Role,
+): Role {
   const copy = store.get("members", memberId);
   return copy && ROLES.indexOf(copy.role) > ROLES.indexOf(role) ? copy.role : role;
 }
@@ -152,6 +156,7 @@ export function run(
   const base = shared ?? workspaceStore(ctx.db as never, TABLE_SET);
   // The tables this mutation writes: a committed one that moved an escalation timer or a reminder arms the tick.
   const written = new Set<string>();
+  let timelineEdited = false;
   // Its row changes, for whether the public status page's snapshot is out of date (`touchesStatusPage`): only the
   // tables that can say so keep their rows (a monitor's before and after, for its followed state).
   const changes: StatusChange[] = [];
@@ -163,6 +168,7 @@ export function run(
     ...base,
     insert: (table, row) => (note(table, row.id, undefined), base.insert(table, row)),
     update: (table, id, patch) => (
+      (timelineEdited ||= table === "timeline"),
       note(table, id, table === "monitors" ? base.get(table, id) : undefined),
       base.update(table, id, patch)
     ),
@@ -226,6 +232,13 @@ export function run(
   // The events go out after this transaction commits (ember/events.ts).
   if (seq.seq !== undefined) scheduleDrain(ctx);
   if (outcome.ok) {
+    // Appends advance the incident's timelineSeq. Edits and redactions can land in the
+    // same millisecond as a page read, so updatedAt alone cannot fence a long export.
+    if (timelineEdited) {
+      ctx.sql.exec(
+        "insert into shard_meta (key, value) values ('timeline_edits', 1) on conflict (key) do update set value = value + 1",
+      );
+    }
     markStatus(ctx, base, changes);
     armUpkeep(ctx, base, written, name);
     expectPages(ctx, pages);

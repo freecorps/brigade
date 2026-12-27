@@ -96,8 +96,12 @@ export function armUpkeep(
   name?: unknown,
 ): void {
   if (tables.has("escalation_timers")) {
-    const due = timerPage(store, 1).map((timer) => timer.at);
-    if (due.length > 0) tickAt(ctx, Math.min(...due));
+    if (unindexed(ctx.db, 1, "escalation_timers").length) {
+      tickAt(ctx, ctx.now);
+    } else {
+      const due = timerPage(store, 1).map((timer) => timer.at);
+      if (due.length > 0) tickAt(ctx, Math.min(...due));
+    }
   }
   // A follow-up or a member's email choices can make a reminder due. A member change only moves one already planned
   // (a reminders tick is pending): with none, nobody owns a follow-up due, and every member sync stays free.
@@ -195,6 +199,14 @@ export const sweep = internalMutationGeneric({
   },
 });
 
+const INDEX_BATCH = 100;
+
+export function indexBatch(c: MutationCtx, table: (typeof indexedTables)[number]) {
+  const rows = unindexed(c.db, INDEX_BATCH, table);
+  for (const row of rows) c.db.patch(row._id as never, project(table, row.data));
+  return { count: rows.length, more: rows.length === INDEX_BATCH };
+}
+
 /** Rebuild only the derived index keys in a separate transaction, one page at a time. */
 export const backfill = internalMutationGeneric({
   args: {},
@@ -202,13 +214,9 @@ export const backfill = internalMutationGeneric({
     const c = ctx as MutationCtx;
     const table = indexedTables.find((name) => unindexed(c.db, 1, name).length);
     if (!table) return 0;
-    const rows = unindexed(c.db, 100, table);
-    for (const row of rows) c.db.patch(row._id as never, project(table, row.data));
-    if (
-      rows.length === 100 ||
-      indexedTables.some((name) => name !== table && unindexed(c.db, 1, name).length)
-    )
+    const { count, more } = indexBatch(c, table);
+    if (more || indexedTables.some((name) => name !== table && unindexed(c.db, 1, name).length))
       c.scheduler.runAt(c.now + 1000, "ticks:backfill", {});
-    return rows.length;
+    return count;
   },
 });

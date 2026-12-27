@@ -9,7 +9,15 @@ import { followUpRows } from "./followups.ts";
 import { BUILTIN_LAYOUT } from "./postmortems.ts";
 import { defineMutation, fail, ok, type DomainEvent, type MutationStore } from "./mutation.ts";
 import { defineQuery, prefixRange } from "./query.ts";
-import type { ExportRow, ExportScope, FollowUpRow, IncidentRow, TimelineRow } from "./tables.ts";
+import type {
+  ExportRow,
+  ExportScope,
+  FollowUpRow,
+  IncidentRow,
+  TimelineRow,
+  PostmortemRow,
+  StatusIncidentRow,
+} from "./tables.ts";
 import { isDueDate } from "./followups.ts";
 import { v, type Validator } from "./validate.ts";
 
@@ -108,7 +116,12 @@ function updateTimes(entry: TimelineRow) {
 }
 
 /** The file without its incidents: the format, the workspace, the scope and the members' names. */
-function exportHead(store: MutationStore, scope: ExportScope, now: number) {
+export function exportHead(
+  store: MutationStore,
+  scope: ExportScope,
+  now: number,
+  members: { id: string; name: string | null }[] = store.scan("members"),
+) {
   const workspace = store.scan("workspace")[0];
   return {
     format: EXPORT_FORMAT,
@@ -116,7 +129,7 @@ function exportHead(store: MutationStore, scope: ExportScope, now: number) {
     exportedAt: iso(now),
     workspace: workspace ? { id: workspace.id, name: workspace.name } : null,
     scope,
-    members: store.scan("members").map((member) => ({ id: member.id, name: member.name })),
+    members: members.map(({ id, name }) => ({ id, name })),
   };
 }
 
@@ -125,10 +138,28 @@ function exportEntry(store: MutationStore, incident: IncidentRow, followUps: Fol
   const { from, to } = prefixRange(`${incident.id}:`);
   const timeline = store
     .range("timeline", from, to)
-    .filter((entry) => entry.incidentId === incident.id)
-    .sort((a, b) => a.seq - b.seq);
+    .filter((entry) => entry.incidentId === incident.id);
   const postmortem = store.get("postmortems", incident.id);
   const published = store.get("status_incidents", incident.id);
+  return renderExportEntry({ incident, followUps, postmortem, published }, timeline);
+}
+
+/** Both engines render the same file. Timeline keys are unpadded, so sort after joining all pages. */
+export function renderExportEntry(
+  {
+    incident,
+    followUps,
+    postmortem,
+    published,
+  }: {
+    incident: IncidentRow;
+    followUps: FollowUpRow[];
+    postmortem: PostmortemRow | undefined;
+    published: StatusIncidentRow | undefined;
+  },
+  timeline: TimelineRow[],
+) {
+  timeline.sort((a, b) => a.seq - b.seq);
   const { escalation: _escalation, ...row } = incident;
   return {
     incident: {
@@ -350,12 +381,15 @@ export function exportOpening(
   const ids = selected ?? exportIncidents(store, scope)?.map((row) => row.id);
   if (!ids) return { ok: false, code: "not_found" };
   if (ids.length > MAX_EXPORT_INCIDENTS) return { ok: false, code: "limit_reached" };
-  const head = JSON.stringify(exportHead(store, scope, now));
   return {
     ok: true,
-    opening: `${head.slice(0, -1)},"incidents":[`,
+    opening: openExportFile(exportHead(store, scope, now)),
     incidentIds: ids,
   };
+}
+
+export function openExportFile(header: ReturnType<typeof exportHead>) {
+  return `${JSON.stringify(header).slice(0, -1)},"incidents":[`;
 }
 
 /** What closes a file `exportOpening` opened. */

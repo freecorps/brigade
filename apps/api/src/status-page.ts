@@ -11,6 +11,7 @@ import {
   STATUS_PAGE_ID,
   uptimeMoving,
   type Actor,
+  type StatusSnapshot,
 } from "@freecorps/brigade-schema";
 import type { Shard } from "./shard.ts";
 import type { RowChange } from "./store.ts";
@@ -55,6 +56,7 @@ export type StatusConfigureResult = { ok: true } | { ok: false; code: StatusConf
 
 type Deps = {
   shard: Shard;
+  moving?: (linked: ReadonlySet<string>) => boolean;
   sql: SqlStorage;
   /** The snapshots' namespace; unbound, nothing is published (the dashboard still configures the page). */
   kv: KVNamespace | undefined;
@@ -240,7 +242,7 @@ export class StatusPublisher {
     let due: number | null = null;
     if (kv) {
       if (shard.statusDirty() !== undefined || this.meta("status_repush") !== undefined) due = now;
-      due = earliest(due, this.refreshAt());
+      else due = this.refreshAt();
     }
     for (const retired of shard.store.scan("status_retired")) {
       due = earliest(
@@ -380,7 +382,11 @@ export class StatusPublisher {
    * `push`'s shard side, for a shard that cannot wait on KV inside a transaction (Ember): what is due now (null when
    * nothing is, `nextAt`), with the page's snapshot built here. Retirements the page took back are dropped here.
    */
-  planPush(workspaceId: string, now: number): StatusPushPlan | null {
+  planPush(
+    workspaceId: string,
+    now: number,
+    build: () => StatusSnapshot | "deferred" | null,
+  ): StatusPushPlan | null {
     const at = this.nextAt(now);
     if (at === null || at > now) return null;
     const { shard, kv } = this.deps;
@@ -389,12 +395,15 @@ export class StatusPublisher {
       const dirty = shard.statusDirty();
       const repush = this.meta("status_repush") !== undefined;
       const page = shard.store.get("status_page", STATUS_PAGE_ID);
-      const refresh = this.refreshAt();
+      const refresh = dirty === undefined && !repush ? this.refreshAt() : null;
       const stale = refresh !== null && refresh <= now;
       if (dirty !== undefined) plan.dirty = dirty;
       if ((dirty !== undefined || repush || stale) && page) {
-        const snapshot = statusSnapshot(shard.store, now);
-        if (snapshot) {
+        const snapshot = build();
+        if (snapshot === "deferred") {
+          // The action must finish reading before touching KV. Keep the page pending on failure.
+          plan.page = { key: statusKey(page.slug) };
+        } else if (snapshot) {
           plan.page = {
             key: statusKey(page.slug),
             put: JSON.stringify({ ...snapshot, workspaceId }),
@@ -466,7 +475,11 @@ export class StatusPublisher {
     const linked = new Set(
       store.scan("status_components").flatMap((component) => component.monitorIds ?? []),
     );
-    if (linked.size > 0 && uptimeMoving(linked, statusAlerts(store, Number.MAX_SAFE_INTEGER))) {
+    if (
+      linked.size > 0 &&
+      (this.deps.moving?.(linked) ??
+        uptimeMoving(linked, statusAlerts(store, Number.MAX_SAFE_INTEGER)))
+    ) {
       return Math.min(midnight, pushedAt + STATUS_OUTAGE_REFRESH_MS);
     }
     return midnight;

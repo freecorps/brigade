@@ -8,23 +8,20 @@
 import { internalMutationGeneric, v, type MutationCtx } from "@freecorps/ember-server";
 import {
   allows,
-  exportEntries,
-  exportOpening,
+  exportHead,
+  exportIncidents,
+  followUpRows,
+  prefixRange,
+  MAX_EXPORT_INCIDENTS,
   selectExportRange,
   isRole,
   type Actor,
   type ExportScope,
 } from "@freecorps/brigade-schema";
 import { emberWorkspace } from "./shard-facade.ts";
+import { indexBatch } from "./ticks.ts";
 
 const ws = { workspaceId: v.string() };
-
-/**
- * How many incidents' entries one `entries` call reads. One: each entry reads the incident's whole timeline and the
- * follow-ups, and an Ember transaction reads a bounded number of rows, so one incident a call keeps a long one from
- * taking others down with it.
- */
-export const EXPORT_ENTRIES_BATCH = 1;
 
 function authorized(
   c: MutationCtx,
@@ -34,7 +31,7 @@ function authorized(
   | { ok: false; code: string } {
   const { shard } = emberWorkspace(c);
   if (shard.workspace() !== input.workspaceId) return { ok: false, code: "not_found" };
-  const acting = shard.tokenActor(input.actor, c.now);
+  const acting = shard.currentActor(input.actor, c.now);
   if (!acting) return { ok: false, code: "unauthenticated" };
   if (shard.gone(acting.by ?? acting.id, c.now)) return { ok: false, code: "not_a_member" };
   if (!isRole(acting.role) || !allows(acting, "data:export")) {
@@ -67,6 +64,23 @@ export const range = internalMutationGeneric({
   },
 });
 
+function memberPage(shard: ReturnType<typeof emberWorkspace>["shard"], after: string) {
+  const rows = shard.store.rangeAscending("members", after ? after + "\0" : "", "~", PAGE);
+  return {
+    members: rows.map(({ id, name }) => ({ id, name })),
+    after: rows.length === PAGE ? rows.at(-1)!.id : null,
+  };
+}
+
+export const members = internalMutationGeneric({
+  args: { ...ws, actor: v.unsafeAny(), after: v.string() },
+  handler(ctx, input: { workspaceId: string; actor: Actor; after: string }) {
+    const access = authorized(ctx as MutationCtx, input);
+    if (!access.ok) return access;
+    return { ok: true as const, ...memberPage(access.shard, input.after) };
+  },
+});
+
 /** Reserve once, after the Worker has collected the bounded date selection. */
 export const start = internalMutationGeneric({
   args: {
@@ -85,13 +99,18 @@ export const start = internalMutationGeneric({
       id: string;
       selected?: string[];
     },
-  ): { ok: true; opening: string; incidentIds: string[] } | { ok: false; code: string } => {
+  ) => {
     const c = ctx as MutationCtx;
     const access = authorized(c, input);
     if (!access.ok) return access;
     const { shard, acting } = access;
-    const opened = exportOpening(shard.store, input.scope, c.now, input.selected);
-    if (!opened.ok) return opened;
+    const incidentIds =
+      input.scope.kind === "range"
+        ? input.selected
+        : exportIncidents(shard.store, input.scope)?.map((row) => row.id);
+    if (!incidentIds) return { ok: false as const, code: "not_found" };
+    if (incidentIds.length > MAX_EXPORT_INCIDENTS)
+      return { ok: false as const, code: "limit_reached" };
     const { result } = shard.mutate({
       clientId: "api",
       mutationId: input.id,
@@ -104,21 +123,64 @@ export const start = internalMutationGeneric({
     shard.check();
     if (!result.ok) {
       const code = result.error.code;
-      return { ok: false, code: code === "limit_reached" ? "rate_limited" : code };
+      return { ok: false as const, code: code === "limit_reached" ? "rate_limited" : code };
     }
-    return opened;
+    const { members, after } = memberPage(shard, "");
+    return {
+      ok: true as const,
+      incidentIds,
+      after,
+      header: exportHead(shard.store, input.scope, c.now, members),
+    };
   },
 });
 
-/** The entries of up to `EXPORT_ENTRIES_BATCH` incidents, as JSON text each. */
+type Cursor = { after: string; seq: number; edits: number };
+
+/** Read the incident and its related rows together on the last page, after checking the timeline. */
 export const entries = internalMutationGeneric({
-  args: { ...ws, incidentIds: v.array(v.string()) },
-  handler: (ctx, input: { workspaceId: string; incidentIds: string[] }): string[] | null => {
-    const { shard } = emberWorkspace(ctx as MutationCtx);
-    if (shard.workspace() !== input.workspaceId) return null;
-    return exportEntries(shard.store, input.incidentIds.slice(0, EXPORT_ENTRIES_BATCH));
+  args: { ...ws, actor: v.unsafeAny(), id: v.string(), cursor: v.optional(v.unsafeAny()) },
+  handler(ctx, input: { workspaceId: string; actor: Actor; id: string; cursor?: Cursor }) {
+    const c = ctx as MutationCtx;
+    const access = authorized(c, input);
+    if (!access.ok) return access;
+    const { store } = access.shard;
+    const { id, cursor } = input;
+    const incident = store.get("incidents", id);
+    if (!incident) return { ok: true as const, kind: "missing" as const };
+    const [row] = c.sql.exec("select value from shard_meta where key = 'timeline_edits'") as {
+      value: number;
+    }[];
+    const edits = row?.value ?? 0;
+    const seq = incident.timelineSeq ?? 0;
+    if (cursor && (cursor.seq !== seq || cursor.edits !== edits))
+      return { ok: true as const, kind: "changed" as const };
+    if (indexBatch(c, "follow_ups").more) return { ok: true as const, kind: "indexing" as const };
+    const { from, to } = prefixRange(id + ":");
+    const rows = store.rangeAscending("timeline", cursor ? cursor.after + "\0" : from, to, PAGE);
+    const timeline = rows.filter((entry) => entry.incidentId === id);
+    if (rows.length === PAGE)
+      return {
+        ok: true as const,
+        kind: "more" as const,
+        timeline,
+        cursor: { after: rows.at(-1)!.id, seq, edits },
+      };
+    return {
+      ok: true as const,
+      kind: "done" as const,
+      timeline,
+      incident,
+      followUps: followUpRows(store, { incidentId: id }),
+      postmortem: store.get("postmortems", id) ?? null,
+      published: store.get("status_incidents", id) ?? null,
+    };
   },
 });
+
+export type ExportPage = NonNullable<typeof entries.__returns>;
+export type ExportStart = NonNullable<typeof start.__returns>;
+export type MemberPage = NonNullable<typeof members.__returns>;
 
 /** Records an export the Worker wrote to R2 (`export.record`, as the member): listed, and its event. */
 export const record = internalMutationGeneric({
@@ -132,12 +194,13 @@ export const record = internalMutationGeneric({
     },
   ): { ok: boolean; code?: string } => {
     const c = ctx as MutationCtx;
-    const { shard } = emberWorkspace(c);
-    if (shard.workspace() !== input.workspaceId) return { ok: false, code: "not_found" };
+    const access = authorized(c, input);
+    if (!access.ok) return access;
+    const { shard, acting } = access;
     const { result } = shard.mutate({
       clientId: "api",
       mutationId: input.args.id,
-      actor: input.actor,
+      actor: acting,
       name: "export.record",
       args: input.args,
       now: c.now,

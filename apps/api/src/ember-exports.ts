@@ -9,12 +9,15 @@ import {
   MAX_EXPORT_BYTES,
   MAX_EXPORT_INCIDENTS,
   newId,
+  openExportFile,
+  renderExportEntry,
+  type TimelineRow,
   type Actor,
   type ExportScope,
   type PostmortemDraftFailure,
   type PostmortemSections,
 } from "@freecorps/brigade-schema";
-import { EXPORT_ENTRIES_BATCH } from "../ember/exports.ts";
+import type { ExportPage, ExportStart, MemberPage } from "../ember/exports.ts";
 import { within } from "./deadline.ts";
 import { workspaceEngine } from "./ember.ts";
 import { emberMutation } from "./ember-workspace.ts";
@@ -90,9 +93,7 @@ export function emberExports(env: { SHARD: Env["SHARD"] }): WorkspaceExports {
           .sort((a, b) => a.declaredAt - b.declaredAt || (a.id < b.id ? -1 : 1))
           .map((row) => row.id);
       }
-      const started = await emberMutation<
-        { ok: true; opening: string; incidentIds: string[] } | { ok: false; code: string }
-      >(env, workspaceId, "exports:start", {
+      const started = await emberMutation<ExportStart>(env, workspaceId, "exports:start", {
         workspaceId,
         actor,
         scope,
@@ -110,18 +111,64 @@ export function emberExports(env: { SHARD: Env["SHARD"] }): WorkspaceExports {
         parts.push(part);
         return true;
       };
-      if (!push(started.opening)) return { ok: false, code: "too_large" };
-      let written = 0;
-      const ids = started.incidentIds;
-      for (let at = 0; at < ids.length; at += EXPORT_ENTRIES_BATCH) {
-        const entries = await emberMutation<string[] | null>(env, workspaceId, "exports:entries", {
+      let after = started.after;
+      while (after !== null) {
+        const page = await emberMutation<MemberPage>(env, workspaceId, "exports:members", {
           workspaceId,
-          incidentIds: ids.slice(at, at + EXPORT_ENTRIES_BATCH),
+          actor,
+          after,
         });
-        if (entries === null) return { ok: false, code: "not_found" };
-        for (const entry of entries) {
+        if (!page.ok) return page;
+        started.header.members.push(...page.members);
+        after = page.after;
+      }
+      if (!push(openExportFile(started.header))) return { ok: false, code: "too_large" };
+      let written = 0;
+      for (const incidentId of started.incidentIds) {
+        let cursor: Extract<ExportPage, { kind: "more" }>["cursor"] | undefined;
+        let restarted = false;
+        const timeline: TimelineRow[] = [];
+        let size = 0;
+        for (;;) {
+          const page: ExportPage = await emberMutation(env, workspaceId, "exports:entries", {
+            workspaceId,
+            actor,
+            id: incidentId,
+            ...(cursor && { cursor }),
+          });
+          if (!page.ok) return page;
+          if (page.kind === "missing") break;
+          if (page.kind === "indexing") continue;
+          if (page.kind === "changed") {
+            if (restarted) throw new Error("Timeline changed during export");
+            restarted = true;
+            cursor = undefined;
+            timeline.length = 0;
+            size = 0;
+            continue;
+          }
+          timeline.push(...page.timeline);
+          if (page.kind === "more") {
+            // Timestamps expand to ISO strings in the file. Count only the rows, excluding page brackets.
+            size += encoder.encode(JSON.stringify(page.timeline)).length - 2;
+            if (bytes + size > MAX_EXPORT_BYTES) return { ok: false, code: "too_large" };
+            cursor = page.cursor;
+            continue;
+          }
+          const entry = JSON.stringify(
+            renderExportEntry(
+              {
+                incident: page.incident,
+                followUps: page.followUps,
+                postmortem: page.postmortem ?? undefined,
+                published: page.published ?? undefined,
+              },
+              timeline,
+            ),
+          );
           if (!push(`${written > 0 ? "," : ""}${entry}`)) return { ok: false, code: "too_large" };
           written++;
+          break;
         }
       }
       if (!push(EXPORT_CLOSING)) return { ok: false, code: "too_large" };
@@ -164,12 +211,18 @@ export async function workspacePostmortems(
   if (await onEmber(env, workspaceId)) {
     const shard = { SHARD: env.SHARD! };
     return {
-      requestPostmortemDraft: (id, actor, incidentId) =>
-        emberMutation(shard, id, "postmortems:requestDraft", {
-          workspaceId: id,
-          actor,
-          incidentId,
-        }),
+      async requestPostmortemDraft(id, actor, incidentId) {
+        const input = { workspaceId: id, actor, incidentId };
+        for (;;) {
+          const result = await emberMutation<DraftRequestResult | "indexing">(
+            shard,
+            id,
+            "postmortems:requestDraft",
+            input,
+          );
+          if (result !== "indexing") return result;
+        }
+      },
       readPostmortemRevisions: (id, actor, incidentId) =>
         emberMutation(shard, id, "postmortems:revisions", { workspaceId: id, actor, incidentId }),
       finishPostmortemDraft: (id, incidentId, requestId, outcome) =>

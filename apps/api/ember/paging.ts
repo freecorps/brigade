@@ -34,7 +34,8 @@ import type { BrigadeEvent } from "../src/outbox.ts";
 import { EMBER_MEMBER_REPAIR_DELAY_MS } from "./members.ts";
 import { Escalations } from "../src/escalation.ts";
 import { emberWorkspace, type EmberShard } from "./shard-facade.ts";
-import { holdTicks, tickAt, type TickKey, retired } from "./ticks.ts";
+import { holdTicks, indexBatch, tickAt, type TickKey, retired } from "./ticks.ts";
+import { unindexed } from "./indexes.ts";
 
 export { TICK_LEASE_MS, TICK_RETRY_MS } from "./ticks.ts";
 
@@ -71,9 +72,10 @@ function pager(
  * if any does. Reminders have their own tick (`remind`): no follow-up is read here.
  */
 function scheduleTick(ctx: MutationCtx, p: Pager, shard: EmberShard): void {
-  const due = [p.replayAt(), p.releaseAt(ctx.now), escalations(shard).nextAt()].filter(
-    (at): at is number => at !== null,
-  );
+  const next = unindexed(ctx.db, 1, "escalation_timers").length
+    ? ctx.now
+    : escalations(shard).nextAt();
+  const due = [p.replayAt(), p.releaseAt(ctx.now), next].filter((at): at is number => at !== null);
   if (due.length > 0) tickAt(ctx, Math.min(...due));
 }
 
@@ -161,18 +163,20 @@ export const tick = internalMutationGeneric({
   args: {},
   handler: (ctx): { fired: number; released: number; replayed: number } => {
     const c = ctx as MutationCtx;
-    // Whatever this tick schedules goes `TICK_RETRY_MS` out at the soonest.
-    holdTicks(c);
     const { pager: p, workspace, check, shard } = pager(c);
     if (workspace === undefined) return { fired: 0, released: 0, replayed: 0 };
     // This tick is the one scheduled: the next is whatever is due after it.
     c.sql.exec("delete from ember_ticks where key = 'paging'");
     // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
     if (retired(c)) return { fired: 0, released: 0, replayed: 0 };
+    // Continue a successful legacy batch immediately. Replays and releases still run on each tick.
+    const indexing = indexBatch(c, "escalation_timers").more;
+    if (indexing) tickAt(c, c.now);
+    holdTicks(c);
     // A level that throws is logged and left due (its timer): the rest of the tick still runs, as on the DO.
     let fired = 0;
     try {
-      fired = escalations(shard).fireDue(c.now).fired;
+      if (!indexing) fired = escalations(shard).fireDue(c.now).fired;
     } catch (error) {
       log("escalation failed", { error: String(error) });
     }
@@ -197,29 +201,32 @@ export const remind = internalMutationGeneric({
   args: {},
   handler: (ctx): { reminded: number } => {
     const c = ctx as MutationCtx;
-    holdTicks(c);
     const { shard } = emberWorkspace(c);
     if (shard.workspace() === undefined) return { reminded: 0 };
     c.sql.exec("delete from ember_ticks where key = 'reminders'");
     // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
     if (retired(c)) return { reminded: 0 };
+    // Only the open set is capped (500). Finish legacy index pages before reading owners,
+    // even if the background backfill stopped. Never send from a partial index.
+    if (indexBatch(c, "follow_ups").more) {
+      tickAt(c, c.now, "reminders");
+      return { reminded: 0 };
+    }
+    holdTicks(c);
     let reminded = 0;
-    const next = nextReminderAt(shard.store, c.now);
-    if (next !== null && next <= c.now) {
-      for (const reminder of remindersDue(shard.store, c.now)) {
-        const { result } = shard.mutate({
-          clientId: "api",
-          mutationId: `remind:${reminder.userId}:${reminder.date}`,
-          actor: ACCOUNT_ACTOR,
-          name: "followUp.remind",
-          args: reminder,
-          now: c.now,
-          internal: true,
-        });
-        if (result.ok) reminded++;
-        else if (result.error.code !== "conflict") {
-          log("reminding of follow-ups failed", { code: result.error.code });
-        }
+    for (const reminder of remindersDue(shard.store, c.now)) {
+      const { result } = shard.mutate({
+        clientId: "api",
+        mutationId: `remind:${reminder.userId}:${reminder.date}`,
+        actor: ACCOUNT_ACTOR,
+        name: "followUp.remind",
+        args: reminder,
+        now: c.now,
+        internal: true,
+      });
+      if (result.ok) reminded++;
+      else if (result.error.code !== "conflict") {
+        log("reminding of follow-ups failed", { code: result.error.code });
       }
     }
     const after = nextReminderAt(shard.store, c.now);

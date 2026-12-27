@@ -222,6 +222,18 @@ const seed = internalMutationGeneric({
   },
 });
 
+test("a reminder resumes legacy indexing without reading the completed history", () => {
+  const s = shard();
+  for (let start = 0; start < 300; start += 100) s.call("test:seed", { start });
+  const first = s.call("paging:remind", {});
+  expect(first.usage!.documentsRead).toBeLessThan(250);
+  expect(first.scheduled.map((job) => job.fn)).toContain("paging:remind");
+  expect(first.value).toEqual({ reminded: 0 });
+  expect(s.call("ticks:backfill", {}).value).toBe(100);
+  expect(s.call("ticks:backfill", {}).value).toBe(100);
+  expect(s.call("paging:remind", {}).usage!.documentsRead).toBeLessThan(20);
+});
+
 test("the open index becomes authoritative only after the last legacy page", () => {
   const s = shard();
   const read = (name = "followUps.open", args = {}, ws = WS) =>

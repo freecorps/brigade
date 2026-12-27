@@ -19,6 +19,7 @@ import {
 } from "@freecorps/brigade-schema";
 import { AI_MODEL, draftSource, type DraftSource } from "../src/postmortem-source.ts";
 import { emberWorkspace, type EmberShard } from "./shard-facade.ts";
+import { indexBatch } from "./ticks.ts";
 
 const ws = { workspaceId: v.string() };
 
@@ -32,7 +33,7 @@ function acting(
   now: number,
 ): Actor | Refused {
   if (shard.workspace() !== workspaceId) return { ok: false, code: "not_found" };
-  const backed = shard.tokenActor(actor, now);
+  const backed = shard.currentActor(actor, now);
   if (!backed) return { ok: false, code: "unauthenticated" };
   if (shard.gone(backed.by ?? backed.id, now)) return { ok: false, code: "not_a_member" };
   return backed;
@@ -54,6 +55,7 @@ export const requestDraft = internalMutationGeneric({
         source: DraftSource;
         layout: { id: string; title: string; hint: string | null }[];
       }
+    | "indexing"
     | Refused => {
     const c = ctx as MutationCtx;
     const { shard } = emberWorkspace(c);
@@ -62,6 +64,9 @@ export const requestDraft = internalMutationGeneric({
     const workspace = shard.store.scan("workspace")[0];
     // An owner turned AI drafts off for the workspace (Q24): refused before anything else counts.
     if (!aiDraftsEnabled(workspace)) return { ok: false, code: "ai_disabled" };
+    if (!allows(actor, "incident:update")) return { ok: false, code: "forbidden" };
+    // A partial index makes draftSource scan every follow-up. Resume it before reserving a draft.
+    if (indexBatch(c, "follow_ups").more) return "indexing";
     const source = draftSource(shard.store as never, input.incidentId, workspaceLocale(workspace));
     if (!source) return { ok: false, code: "not_found" };
     const requestId = newId("drf", c.now, (n) => {

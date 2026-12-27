@@ -151,8 +151,13 @@ D1 that does not answer does, and step 2's tests cover both acks against it.
 
 On a disposable Auth object the Worker suite creates an account, requests and consumes the reset link
 through the test mail sink and checks the original session and password stop working. Signing in with
-the replacement password returns the same user id and D1 reports a verified user. This covers the
-current Auth build. Rehearse a populated Auth object upgrade and restore separately from the workspace
-database. Switching back to D1 can revive an old password or strand an account created on the object.
+the replacement password returns the same user id and D1 reports a verified user. The restart test
+leaves a due journal entry and a stale D1 name. It reuses the original session after the abort and
+checks that the alarm repairs the name and drains the journal.
+
+In a separate workerd run we opened the populated 0.11.1 object on 0.11.2. User, session and
+account counts matched, the original session returned the same user id, the pending copy recovered,
+a second signup added a distinct user and the reset checks passed. Rehearse a deployed Auth restore
+separately from the workspace database. Switching back to D1 can revive an old password or strand an account created on the object.
 Keep Auth authoritative, fix forward and verify session invalidation and the user-copy journal before
 admitting traffic after recovery.

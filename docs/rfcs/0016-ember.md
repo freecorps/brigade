@@ -809,11 +809,21 @@ isolated from traffic. This exercise covers the SQLite engine and a scheduled ha
 suites separately cover Brigade Sync hello/subscribe/mutate/patch, switch-back, provider refusal,
 local dispatch and late Queue replay. They use simulated providers. For Auth see RFC 0017.
 
+We repeated the file exercise from 0.11.1 to 0.11.2. Both dashboard tests passed with the
+0.11.1 client against the new Worker. To check runtime scheduling on a disposable workerd
+instance, hold Queue delivery after declaring a synthetic incident. Save the object's SQL tables
+and alarm with one pending page and one scheduled `local:send`. Empty and restore the tables,
+compare each row count, restore the alarm and abort the object. Reopening on the new runtime
+preserved the event and job deadline. After the 60-second grace the fake relay received one
+send, the pending row disappeared and replay through the consumer added zero sends. This was
+a logical restore. Rehearse Cloudflare bookmark recovery on a deployed disposable object before
+retiring the forwarding path.
+
 **Keep WorkspaceDO.** When D1 is unavailable and the Worker has no engine cached, page routing still
 uses the moved object's forwarding path. Before deleting it, prove a cold fallback with the same
 lease and replay guarantees. Check the engine inventory and sweep lag for each deployment, close the
-remaining transaction budget gaps (#210), repeat the upgrade with runtime jobs and a disposable
-Durable Object restore, and verify current phone delivery and ACK (#275, #276). Preserve the adapter
+remaining transaction budget gaps (#210), verify the deployed restore and check current phone
+delivery and ACK (#275, #276). Preserve the adapter
 for older clients. Retire migration routes and their secrets only after recovery works independently,
 then remove storage in a later migration.
 

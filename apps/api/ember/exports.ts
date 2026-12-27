@@ -137,6 +137,9 @@ export const start = internalMutationGeneric({
 
 type Cursor = { after: string; seq: number; edits: number };
 
+/** An answer over 4 MiB fails (Ember 0.12). A row's text is at most `UPDATE_BODY_MAX` units, 3 bytes each. */
+const TIMELINE_PAGE = 256;
+
 /** Read the incident and its related rows together on the last page, after checking the timeline. */
 export const entries = internalMutationGeneric({
   args: { ...ws, actor: v.unsafeAny(), id: v.string(), cursor: v.optional(v.unsafeAny()) },
@@ -157,9 +160,14 @@ export const entries = internalMutationGeneric({
       return { ok: true as const, kind: "changed" as const };
     if (indexBatch(c, "follow_ups").more) return { ok: true as const, kind: "indexing" as const };
     const { from, to } = prefixRange(id + ":");
-    const rows = store.rangeAscending("timeline", cursor ? cursor.after + "\0" : from, to, PAGE);
+    const rows = store.rangeAscending(
+      "timeline",
+      cursor ? cursor.after + "\0" : from,
+      to,
+      TIMELINE_PAGE,
+    );
     const timeline = rows.filter((entry) => entry.incidentId === id);
-    if (rows.length === PAGE)
+    if (rows.length === TIMELINE_PAGE)
       return {
         ok: true as const,
         kind: "more" as const,

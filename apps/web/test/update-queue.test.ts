@@ -1,5 +1,6 @@
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { newId } from "@freecorps/brigade-schema";
+import { createEmberSyncClient } from "@freecorps/brigade-sync/ember";
 import { updateQueue, UPDATE_TTL, clearUpdates, type Scope } from "../src/lib/update-queue";
 
 const scope: Scope = { userId: "ana", workspaceId: "acme", sessionId: "s", role: "responder" };
@@ -72,4 +73,27 @@ test("expired updates, role loss, sign-out and unavailable storage", async () =>
   };
   await queue.pending.put(update);
   expect(queue.snapshot()).toBe("temporary");
+});
+test("an update written before the first token is kept as this user's", async () => {
+  const store = tab();
+  const queue = updateQueue(store, "tab", scope);
+  const sync = createEmberSyncClient({
+    url: "http://brigade.test/api/ember",
+    token: () => new Promise<string>(() => {}),
+    actor: { kind: "user", id: scope.userId, role: scope.role },
+    clientId: "tab",
+    storage: () => queue.pending,
+    WebSocket: class {} as never,
+    connectivity: null,
+    onWarning: () => {},
+  });
+  void sync.mutate(scope.workspaceId, "incident.postUpdate", update.args.args);
+  // `lastUser: null` is a change of nobody's, which Ember drops after a reload.
+  await vi.waitFor(async () =>
+    expect(await updateQueue(store, "tab", scope).pending.load()).toMatchObject([
+      { args: update.args, lastUser: { subject: scope.userId } },
+    ]),
+  );
+  queue.close();
+  sync.close();
 });

@@ -633,6 +633,22 @@ on an existing deployment.
   would prevent Auth from starting. Worker-side JWT refresh remains off because workspace admission checks live
   sessions and membership and issues Brigade's own token (RFC 0017). The push transport is unchanged between tags.
 
+**Ember 0.12.0 (2026-12-27).** All Ember packages use the same release. These notes cover the published packages and
+local tests, not a rollback on an existing deployment.
+
+- **Kept changes and their author.** Ember now stores a change with the user it was made as, sends it only as that
+  user, and after a restart drops one made before any user was known. Both of Brigade's queues belong to one member,
+  so a change made before the first token is that member's: the dashboard's queue says so (`getLastUser`), and the
+  app's queue does not keep Ember's "made before a user was known" mark. Ember also stores a change a second time
+  once its user is known, so the app's `put` replaces the first record in its place.
+- **Answers over 4 MiB fail.** The limit also covers the answers of internal mutations. An export reads its timeline
+  256 entries at a time, not 512, so a page of the longest updates fits.
+- **What does not apply.** Brigade reads no answer of a function as `undefined`, declares no `returns` validator,
+  stores no files and mints no token through `ctx.tokens`, so it needs neither `EMBER_STORAGE_SECRET` nor
+  `EMBER_TOKEN_SECRET`.
+- **Deployment.** The wire protocol stays at version 1, so an app on the 0.11.2 client works with this server.
+  `@freecorps/ember-react-native` has no native code.
+
 Kept as they are, on purpose:
 
 - **G1, G6**: Brigade's payload, envelope and delivery rules (critical sounds, CallKit, the handle fallback, a token of

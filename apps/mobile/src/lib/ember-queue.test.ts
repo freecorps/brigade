@@ -176,3 +176,25 @@ test("a failed write is the client's to report", async () => {
   kept.restore();
   await expect(kept.storage.put(ember("incident.ack", "a-1"))).rejects.toThrow("disk full");
 });
+
+test("a change made before the first token outlives a restart, and one known to be the member's stays theirs", async () => {
+  const { api, saved } = memoryFiles();
+  const queue = await openQueue(api, { userId: ANA, workspaceId: WORKSPACE }, newClientId, clock);
+  const kept = emberQueue(queue, WORKSPACE, clock);
+  kept.restore();
+  // As Ember stores them with no token yet; the second is stored again once its token came.
+  await kept.storage.put({ ...ember("incident.ack", "m-1"), identity: null, lastUser: null });
+  await kept.storage.put({ ...ember("incident.setStatus", "m-2"), identity: null, lastUser: null });
+  await kept.storage.put({ ...ember("incident.setStatus", "m-2"), identity: { subject: ANA } });
+  expect(saved()[SHARD]).toHaveLength(2);
+
+  const again = await openQueue(api, { userId: ANA, workspaceId: WORKSPACE }, newClientId, clock);
+  const restarted = emberQueue(again, WORKSPACE, clock);
+  const load = restarted.storage.load();
+  restarted.restore();
+  // Ember drops a restored change with `lastUser: null`: an ack made offline would never be sent.
+  expect(await load).toEqual([
+    ember("incident.ack", "m-1"),
+    { ...ember("incident.setStatus", "m-2"), identity: { subject: ANA } },
+  ]);
+});

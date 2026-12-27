@@ -207,7 +207,7 @@ function shardWorkspace(shard: unknown): string | undefined {
   return WORKSPACE_ID.test(id) ? id : undefined;
 }
 
-// Match Ember 0.11's retryable platform failures even when D1 fails before the runtime sees the request.
+// Match Ember's retryable platform failures even when D1 fails before the runtime sees the request.
 const retryHeaders = { "Retry-After": "1", "Cache-Control": "no-store" };
 
 async function checkShard(db: D1Database, shard: unknown): Promise<Response | undefined> {

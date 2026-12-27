@@ -63,7 +63,7 @@ function intersect(a: readonly Interval[], b: readonly Interval[]): Interval[] {
 const overlap = (intervals: readonly Interval[], from: number, to: number) =>
   intervals.reduce((sum, [a, b]) => sum + Math.max(0, Math.min(b, to) - Math.max(a, from)), 0);
 
-type WatchedMonitor = Pick<
+export type WatchedMonitor = Pick<
   MonitorRow,
   "id" | "createdAt" | "paused" | "pausedAt" | "pauses" | "pauseHistoryFrom"
 >;

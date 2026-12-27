@@ -13,6 +13,7 @@ import {
 } from "./mutation.ts";
 import { defineQuery } from "./query.ts";
 import type {
+  AlertRow,
   BrigadeTables,
   IncidentRow,
   MaintenanceRow,
@@ -24,7 +25,13 @@ import type {
 import { appendTimeline } from "./timeline.ts";
 import { MAX_INCIDENT_SERVICES, UPDATE_BODY_MAX } from "./incidents.ts";
 import { v, type Validator } from "./validate.ts";
-import { MAX_COMPONENT_MONITORS, UPTIME_DAYS, uptime, type Uptime } from "./uptime.ts";
+import {
+  MAX_COMPONENT_MONITORS,
+  UPTIME_DAYS,
+  uptime,
+  type Uptime,
+  type WatchedMonitor,
+} from "./uptime.ts";
 
 /** The one row of `status_page`: a workspace has at most one page. */
 export const STATUS_PAGE_ID = "status_page";
@@ -952,15 +959,34 @@ export function statusSnapshot(store: SnapshotStore, now: number): StatusSnapsho
   const day = 86_400_000;
   const since = now - STATUS_HISTORY_DAYS * day;
   const incidents = store.timed?.("status_incidents", since) ?? store.scan("status_incidents");
-  const components = store.scan("status_components").sort(componentOrder);
-  const names = new Map(components.map((component) => [component.id, component.name]));
+  const components = store.scan("status_components");
   const windows = store.scan("status_maintenance");
-  const inProgress = windows
-    .filter((row) => row.phase === "in_progress")
-    .sort((a, b) => a.endsAt - b.endsAt);
   const linked = components.some((component) => (component.monitorIds ?? []).length > 0);
   const monitors = linked ? store.scan("monitors") : [];
   const alerts = linked ? statusAlerts(store, (Math.floor(now / day) - UPTIME_DAYS + 1) * day) : [];
+  return renderStatusSnapshot({ page, components, windows, incidents, monitors, alerts }, now);
+}
+
+/** Sanitizes a consistent set of rows, whether read in one transaction or in fenced pages. */
+export function renderStatusSnapshot(
+  rows: {
+    page: StatusPageRow;
+    components: StatusComponentRow[];
+    windows: MaintenanceRow[];
+    incidents: StatusIncidentRow[];
+    monitors: (WatchedMonitor & Pick<MonitorRow, "status">)[];
+    alerts: Pick<AlertRow, "monitorId" | "firedAt" | "resolvedAt">[];
+  },
+  now: number,
+): StatusSnapshot {
+  const { page, windows, incidents, monitors, alerts } = rows;
+  const since = now - STATUS_HISTORY_DAYS * 86_400_000;
+  const components = rows.components.slice().sort(componentOrder);
+  const linked = components.some((component) => (component.monitorIds ?? []).length > 0);
+  const names = new Map(components.map((component) => [component.id, component.name]));
+  const inProgress = windows
+    .filter((row) => row.phase === "in_progress")
+    .sort((a, b) => a.endsAt - b.endsAt);
   const groups: SnapshotGroup[] = [];
   let overall: ComponentStatus = "operational";
   for (const component of components) {

@@ -1,6 +1,15 @@
-import { createEngine, queryGeneric, v, type QueryCtx } from "@freecorps/ember-server";
+import {
+  createEngine,
+  getFunctionName,
+  internalMutationGeneric,
+  queryGeneric,
+  v,
+  type MutationCtx,
+  type QueryCtx,
+} from "@freecorps/ember-server";
 import { createNodeSqliteDriver } from "@freecorps/ember-server/testing";
-import { newId } from "@freecorps/brigade-schema";
+import { newId, statusSnapshot } from "@freecorps/brigade-schema";
+import { emberWorkspace } from "../shard-facade.ts";
 import { describe, expect, test } from "vite-plus/test";
 import schema from "../schema.ts";
 import * as events from "../events.ts";
@@ -26,12 +35,94 @@ const rows = queryGeneric({
       .map((row) => JSON.parse(row.data) as Record<string, unknown>),
 } as never);
 
+const reference = internalMutationGeneric({
+  args: {},
+  handler(ctx) {
+    const { shard } = emberWorkspace(ctx as MutationCtx);
+    return statusSnapshot(shard.store, T);
+  },
+});
+
+const history = internalMutationGeneric({
+  args: { start: v.number(), legacy: v.boolean() },
+  handler(ctx, { start, legacy }: { start: number; legacy: boolean }) {
+    const { db } = ctx as MutationCtx;
+    if (start === 0) {
+      db.insert("monitors", {
+        id: "m",
+        data: JSON.stringify({
+          id: "m",
+          createdAt: T - 3600000,
+          paused: false,
+          pausedAt: null,
+          status: "down",
+        }),
+      });
+      db.insert("status_components", {
+        id: "c",
+        data: JSON.stringify({
+          id: "c",
+          name: "API",
+          group: null,
+          status: "operational",
+          monitorIds: ["m"],
+          createdAt: T,
+        }),
+      });
+    }
+    for (let n = start; n < start + 100; n++) {
+      const id = "inc" + n;
+      const resolvedAt = n === 299 ? null : T - 300 + n;
+      const data = JSON.stringify({
+        id,
+        title: id,
+        publishedAt: T - 1000,
+        updatedAt: T,
+        resolvedAt,
+        status: resolvedAt === null ? "investigating" : "resolved",
+        impact: "operational",
+        componentIds: [],
+        updates: [],
+      });
+      db.insert("status_incidents", {
+        id,
+        data,
+        ...(!legacy && { at: resolvedAt ?? Number.MAX_SAFE_INTEGER }),
+      });
+      db.insert("alerts", {
+        id,
+        data: JSON.stringify({
+          id,
+          monitorId: n === 299 ? "m" : "other",
+          firedAt: T - 1800000,
+          resolvedAt,
+        }),
+        ...(!legacy && { at: resolvedAt ?? Number.MAX_SAFE_INTEGER }),
+      });
+      db.insert("status_maintenance", {
+        id,
+        data: JSON.stringify({
+          id,
+          title: id,
+          body: "Details",
+          componentIds: ["c"],
+          phase: n === 299 ? "in_progress" : "scheduled",
+          startsAt: T + 298 - n,
+          endsAt: T + 60000,
+          createdAt: T,
+          updatedAt: T,
+        }),
+      });
+    }
+  },
+});
+
 function shard() {
   let clock = T;
   const engine = createEngine({
     schema,
     driver: createNodeSqliteDriver(),
-    functions: { workspace, local, events, monitors, status, test: { rows } },
+    functions: { workspace, local, events, monitors, status, test: { rows, history, reference } },
     now: () => clock,
   });
   engine.migrate();
@@ -60,6 +151,62 @@ type Plan = {
 };
 
 describe("the status page on Ember", () => {
+  test.each(["indexed", "partial", "changed"])(
+    "the snapshot crosses transactions with %s history",
+    async (mode) => {
+      const s = shard();
+      const configure = (title: string) =>
+        s.call("status:configure", {
+          workspaceId: WS,
+          actor: owner,
+          args: { ...page, title },
+          now: T,
+        });
+      configure(page.title);
+      for (let start = 0; start < 300; start += 100) {
+        s.call("test:history", { start, legacy: mode === "partial" && start === 200 });
+      }
+      const puts: string[] = [];
+      let pages = 0;
+      const action = status.push as unknown as {
+        handler(ctx: unknown): Promise<{ pushed: boolean }>;
+      };
+      const result = await action.handler({
+        env: { STATUS: { put: async (_key: string, value: string) => puts.push(value) } },
+        runMutation: async (reference: Parameters<typeof getFunctionName>[0], args: unknown) => {
+          const ref = getFunctionName(reference);
+          if (ref === "status:history") {
+            pages++;
+            if (mode === "changed") configure("New revision");
+          }
+          const out = s.call(ref, args);
+          expect(out.usage!.documentsRead).toBeLessThan(800);
+          return out.value;
+        },
+      });
+      expect(pages).toBe(1);
+      if (mode === "changed") {
+        expect(result.pushed).toBe(false);
+        expect(puts).toEqual([]);
+        s.tick(600000);
+        expect(s.call("status:plan", { kv: true }).value).not.toBeNull();
+      } else {
+        expect(result.pushed).toBe(true);
+        const snapshot = JSON.parse(puts[0]!);
+        expect(snapshot).toEqual({
+          ...(s.call("test:reference", {}).value as object),
+          workspaceId: WS,
+        });
+        expect(snapshot.groups[0].components[0].uptime.percent).toBe(50);
+        expect(snapshot.maintenance).toMatchObject([{ title: "inc299" }]);
+        expect(snapshot.active).toMatchObject([{ title: "inc299" }]);
+        expect(snapshot.history.map((row: { title: string }) => row.title)).toEqual(
+          Array.from({ length: 50 }, (_, n) => "inc" + (298 - n)),
+        );
+      }
+    },
+  );
+
   test("the shard's checks come first, then the page as it is", () => {
     const s = shard();
     expect(s.call("status:current", { workspaceId: "ws_other", actor: owner }).value).toEqual({

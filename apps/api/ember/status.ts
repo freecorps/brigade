@@ -37,8 +37,17 @@ import {
 import { emberWorkspace, type EmberShard } from "./shard-facade.ts";
 import { run, workspaceLimits } from "./workspace.ts";
 import { holdTicks, tickAt, retired } from "./ticks.ts";
+import {
+  appendHistory,
+  beginSnapshot,
+  historyPage,
+  mayBeMoving,
+  renderSnapshot,
+  type Snapshot,
+} from "./status-history.ts";
 
 const PLAN = makeFunctionReference<"mutation">("status:plan");
+const HISTORY = makeFunctionReference<"mutation">("status:history");
 const RECORD = makeFunctionReference<"mutation">("status:record");
 
 const log = (message: string, fields: Record<string, unknown>) =>
@@ -52,6 +61,7 @@ function publisherOf(ctx: MutationCtx, shard: EmberShard, kv = true): StatusPubl
   const { storage } = emberWorkspace(ctx);
   return new StatusPublisher({
     shard: shard as never,
+    moving: (linked) => mayBeMoving(ctx, linked),
     sql: storage.sql,
     kv: kv ? ({} as KVNamespace) : undefined,
     db: undefined as never,
@@ -170,12 +180,11 @@ function setMeta(c: MutationCtx, key: string, value: number): void {
  * `STATUS_PUSH_ABANDON_MS`, past which the earlier one is abandoned (its record, if it ever comes, marks the page to go
  * again). The push started here holds the lease (`started`) until it is recorded.
  */
+type Planned = { workspaceId: string; plan: StatusPushPlan; started: number; snapshot?: Snapshot };
+
 export const plan = internalMutationGeneric({
   args: { kv: v.boolean() },
-  handler: (
-    ctx,
-    input: { kv: boolean },
-  ): { workspaceId: string; plan: StatusPushPlan; started: number } | null => {
+  handler: (ctx, input: { kv: boolean }): Planned | null => {
     const c = ctx as MutationCtx;
     holdTicks(c);
     const { shard } = emberWorkspace(c);
@@ -192,7 +201,14 @@ export const plan = internalMutationGeneric({
     }
     if (out !== undefined) log("abandoning a stuck status page push", { startedAt: out });
     const publisher = publisherOf(c, shard, input.kv);
-    const due = publisher.planPush(workspaceId, c.now);
+    let snapshot: Snapshot | undefined;
+    const due = publisher.planPush(workspaceId, c.now, () => {
+      const first = beginSnapshot(c, shard);
+      if (!first) return null;
+      if (!Object.keys(first.more).length) return renderSnapshot(first, c.now);
+      snapshot = first;
+      return "deferred";
+    });
     if (due === null) {
       c.sql.exec("delete from shard_meta where key = ?", PUSHING);
       const at = publisher.nextAt(c.now);
@@ -204,7 +220,18 @@ export const plan = internalMutationGeneric({
     // A fallback: an action that dies before `record` never ends the chain (the lease runs out, the page stays dirty).
     tickAt(c, c.now + STATUS_PUSH_ABANDON_MS, "status");
     shard.check();
-    return { workspaceId, plan: due, started: c.now };
+    return { workspaceId, plan: due, started: c.now, ...(snapshot && { snapshot }) };
+  },
+});
+
+/** A page belongs to the same push and dirty revision, including a clean daily refresh. */
+export const history = internalMutationGeneric({
+  args: { started: v.number(), dirty: v.optional(v.number()), more: v.unsafeAny() },
+  handler(ctx, input: { started: number; dirty?: number; more: Snapshot["more"] }) {
+    const c = ctx as MutationCtx;
+    if (retired(c) || meta(c, PUSHING) !== input.started || meta(c, "status_dirty") !== input.dirty)
+      return null;
+    return historyPage(c, input.started, input.more);
   },
 });
 
@@ -253,16 +280,25 @@ export const push = internalActionGeneric({
   handler: async (ctx): Promise<{ pushed: boolean }> => {
     const c = ctx as unknown as ActionCtx;
     const kv = c.env.STATUS;
-    const due = (await c.runMutation(PLAN, { kv: kv !== undefined })) as {
-      workspaceId: string;
-      plan: StatusPushPlan;
-      started: number;
-    } | null;
+    const due = (await c.runMutation(PLAN, { kv: kv !== undefined })) as Planned | null;
     if (!due) return { pushed: false };
     const done: StatusPushDone = { page: false, cleared: [], released: [] };
     try {
       const { page, retired } = due.plan;
       if (page && kv) {
+        if (due.snapshot) {
+          while (Object.keys(due.snapshot.more).length) {
+            const next = (await c.runMutation(HISTORY, {
+              started: due.started,
+              ...(due.plan.dirty !== undefined && { dirty: due.plan.dirty }),
+              more: due.snapshot.more,
+            })) as ReturnType<typeof historyPage> | null;
+            if (!next) throw new Error("Status page changed during snapshot");
+            appendHistory(due.snapshot, next);
+          }
+          const snapshot = renderSnapshot(due.snapshot, due.started);
+          page.put = JSON.stringify({ ...snapshot, workspaceId: due.workspaceId });
+        }
         await (page.put !== undefined ? kv.put(page.key, page.put) : kv.delete(page.key));
         done.page = true;
       }

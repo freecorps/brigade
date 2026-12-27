@@ -91,9 +91,11 @@ export function emberQueue(
         await opened;
         return [...records];
       },
+      // Ember stores a record again once it knows whose it is: it replaces the first, in its place.
       put: (record) => {
-        if (records.some((other) => other.mid === record.mid)) return undefined;
-        records.push(record);
+        const at = records.findIndex((other) => other.mid === record.mid);
+        if (at < 0) records.push(record);
+        else records[at] = record;
         return save();
       },
       remove: (mid) => {

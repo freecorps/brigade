@@ -33,7 +33,7 @@ const schema = defineSchema({
 });
 
 type Model = DataModelFromSchema<typeof schema>;
-const triggers: DefineTriggers<Model> = defineTriggers;
+const triggers = defineTriggers as DefineTriggers<Model>;
 const mutation: MutationBuilder<Model, "public"> = mutationGeneric;
 const query: QueryBuilder<Model, "public"> = queryGeneric;
 

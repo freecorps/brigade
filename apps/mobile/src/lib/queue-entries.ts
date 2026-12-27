@@ -11,17 +11,30 @@ const object = (value: unknown): value is Entry => typeof value === "object" && 
 const time = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
-/** A kept Ember change of `shard`, or null for anything else. */
+/**
+ * A kept Ember change of `shard`, or null for anything else. Whose it is stays with it, so Ember sends it as no one
+ * else. Ember's marks for a change made before the first token (`lastUser`) do not: it would drop the change after a
+ * restart, and the file is one member's (src/lib/pending.ts), so it is theirs.
+ */
 export function emberRecord(entry: unknown, shard: string): PendingMutationRecord | null {
   if (!object(entry) || typeof entry.mid !== "string" || entry.mid === "") return null;
   if (entry.shard !== shard || entry.fn !== WORKSPACE_MUTATE || !time(entry.createdAt)) return null;
   if (!object(entry.args) || typeof entry.args.name !== "string") return null;
+  const { identity } = entry;
   return {
     mid: entry.mid,
     shard,
     fn: WORKSPACE_MUTATE,
     args: { name: entry.args.name, args: entry.args.args },
     createdAt: entry.createdAt,
+    ...(object(identity) && typeof identity.subject === "string"
+      ? {
+          identity: {
+            subject: identity.subject,
+            ...(typeof identity.issuer === "string" ? { issuer: identity.issuer } : {}),
+          },
+        }
+      : {}),
   };
 }
 

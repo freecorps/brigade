@@ -80,6 +80,8 @@ export function updateQueue(
   const pending: PendingStorage = {
     getClientId: () => clientId,
     setClientId: () => {},
+    // The queue is one user's. Without this Ember drops, after a reload, an update made before the first token.
+    getLastUser: () => ({ subject: userId }),
     load() {
       if (closed) return [];
       let saved: unknown;

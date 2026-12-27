@@ -161,8 +161,11 @@ describe("the dashboard on Ember", () => {
       getClientId: () => "cli_phone",
       setClientId: () => {},
       load: () => [...kept],
+      // Ember stores a record again once it knows whose it is: it replaces the first.
       put: (record) => {
-        kept.push(record);
+        const at = kept.findIndex((other) => other.mid === record.mid);
+        if (at < 0) kept.push(record);
+        else kept[at] = record;
       },
       // Killed before the answer was heard: still kept.
       remove: () => {},

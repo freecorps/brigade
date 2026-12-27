@@ -5,7 +5,7 @@ import {
   v,
 } from "@freecorps/ember-server";
 import { createNodeSqliteDriver } from "@freecorps/ember-server/testing";
-import { EXPORTS_PER_HOUR, newId } from "@freecorps/brigade-schema";
+import { EXPORTS_PER_HOUR, newId, UPDATE_BODY_MAX } from "@freecorps/brigade-schema";
 import { describe, expect, test, vi } from "vite-plus/test";
 import { emberExports, workspacePostmortems } from "../../src/ember-exports.ts";
 import { emberMutation } from "../../src/ember-workspace.ts";
@@ -26,8 +26,11 @@ vi.mock("../../src/ember.ts", () => ({ workspaceEngine: async () => "ember" }));
 vi.mock("../../src/ember-workspace.ts", () => ({ emberMutation: vi.fn() }));
 
 const seed = internalMutationGeneric({
-  args: { incidentId: v.string(), start: v.number() },
-  handler(ctx, { incidentId, start }: { incidentId: string; start: number }) {
+  args: { incidentId: v.string(), start: v.number(), body: v.optional(v.string()) },
+  handler(
+    ctx,
+    { incidentId, start, body = "note" }: { incidentId: string; start: number; body?: string },
+  ) {
     const { db } = ctx as MutationCtx;
     for (let seq = start; seq < start + 500; seq++) {
       const id = incidentId + ":" + seq;
@@ -40,7 +43,7 @@ const seed = internalMutationGeneric({
           actor: ANA,
           at: T,
           kind: "update",
-          body: "note",
+          body,
         }),
       });
       if (seq <= 600) {
@@ -148,8 +151,22 @@ describe("exports on Ember", () => {
     );
     expect(starts).toBe(1);
     expect(redactedAt).toBeGreaterThan(0);
-    expect(pages).toBe(redactedAt + 1 + Math.ceil(16502 / 512));
+    expect(pages).toBe(redactedAt + 1 + Math.ceil(16502 / 256));
   }, 30000);
+
+  test("a page of the longest updates fits in one answer", () => {
+    const s = shard();
+    const id = newId("inc", T, (n) => new Uint8Array(n).fill(4));
+    s.mutate("incident.declare", { id, title: "Search slow" });
+    const body = "\u3042".repeat(UPDATE_BODY_MAX);
+    for (const start of [2, 502]) s.call("test:seed", { incidentId: id, start, body });
+    const page = s.call("exports:entries", {
+      workspaceId: WS,
+      actor: owner,
+      id,
+    }) as exportsModule.ExportPage;
+    expect(page).toMatchObject({ ok: true, kind: "more" });
+  });
 
   test.each(["demotion", "removal"])(
     "access is checked again after %s during an export",

@@ -776,8 +776,17 @@ the Worker first. Acknowledgements stay in memory and the dashboard waits for th
 summary if device testing and a storage review justify it. The phone currently has no Expo SQLite dependency.
 The Node SQLite trial in `offline-summary.test.ts` closed the database, reopened without a network, read a
 60-second-old summary and replaced it with an empty result on reconnect. A two-page volume refused a
-replacement. The server view remains usable. This simulates process restart and disconnection. Native airplane
-mode, protected storage, backup exclusion and removal after a failed delete still need device tests.
+replacement. The server view remains usable. On an Android 14 emulator, force-stopping Expo Go and
+reopening the standalone trial in airplane mode with Wi-Fi off recovered the native SQLite result
+at 17.6 seconds old. Reconnecting replaced it with an empty result.
+
+The Node prototype subscribes to the app's `membershipsStore` with synthetic session identifiers.
+The kept workspace opens offline. Reloading the list hides the result immediately. An empty list,
+`forget()` on logout, picking another workspace or disposing the instance clears it. A query started
+before any of these transitions cannot repopulate SQLite even after access returns. The list alone
+cannot distinguish a failed request from a refused session. Require a separate session and shard
+admission check on reconnect before shipping. Test the complete sign-out flow, protected storage,
+backup exclusion and failed deletion on devices first.
 
 - A raw last result is easy to reopen but retains entire incidents and the rotation of other members.
   In a separate local trial with Ember Offline 0.11.1, `expoSqliteStorage` used a Node SQLite shim for

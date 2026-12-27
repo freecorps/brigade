@@ -196,7 +196,8 @@ framework-light.
   filter on server declaration time, and sort at most 500 matches in the Worker before reserving
   a slot. Each page observes its own transaction. Concurrent declarations behind the cursor
   can appear on the next export. Read members and timelines in pages of 512, checking access
-  each time. The Worker sorts each timeline by sequence. If its sequence changes or someone
+  each time and again when recording the file. The lower of the request's role and the
+  shard's current copy applies. The Worker sorts each timeline by sequence. If its sequence changes or someone
   edits or redacts a timeline anywhere in the workspace, restart that incident once under the
   same reservation. A second change fails the build before storage. In a local test, exporting
   16,502 entries across a redaction read fewer than 540 documents in each transaction.
@@ -751,8 +752,9 @@ read 1,003 documents before and three after backfill, including identity checks.
 from 2.78 ms to 0.18 ms and p95 from 6.76 ms to 0.26 ms. The first 100-row page reported 200 reads
 and 100 writes. These local counters exclude Cloudflare billing for index maintenance.
 
-The same backfill covers the time indexes. Escalation, reminder and export jobs can resume
-the relevant index in 100-row transactions before reading it. Replays and releases continue
+The same backfill covers the time indexes. Escalation, reminder, export and postmortem draft
+requests resume the relevant index in 100-row transactions before reading it. A draft takes
+its slot only after the follow-up index is ready. Replays and releases continue
 during timer backfill. Escalation reads the first 50 timers plus one to decide whether to run
 another batch, ordered by time and incident ID. Reminders read at most 500 open follow-ups
 and check up to 50 recipients per run.

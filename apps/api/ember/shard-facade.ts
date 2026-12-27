@@ -8,7 +8,6 @@
 import type { MutationCtx } from "@freecorps/ember-server";
 import {
   mutations,
-  ROLES,
   type Actor,
   type EmberRowsWriter,
   serverMutations,
@@ -22,7 +21,7 @@ import {
 import type { MutateInput, MutateOutcome } from "../src/shard.ts";
 import { workspaceStore } from "./indexes.ts";
 import { BRIGADE_TABLES } from "./schema.ts";
-import { run, workspaceId, workspaceLimits } from "./workspace.ts";
+import { lowered, run, workspaceId, workspaceLimits } from "./workspace.ts";
 
 const TABLE_SET: ReadonlySet<string> = new Set(BRIGADE_TABLES);
 
@@ -235,10 +234,17 @@ export class EmberShard {
     const row = this.store.get("api_tokens", actor.id);
     if (!row || row.revokedAt !== null || row.createdBy !== actor.by) return undefined;
     if (row.expiresAt !== null && row.expiresAt <= now) return undefined;
-    const copy = this.store.get("members", row.createdBy);
-    return copy && ROLES.indexOf(copy.role) > ROLES.indexOf(actor.role)
-      ? { ...actor, role: copy.role }
-      : actor;
+    return {
+      ...actor,
+      role: lowered(this.store, row.createdBy, actor.role),
+      scopes: row.scopes.filter((scope) => actor.scopes?.includes(scope)),
+    };
+  }
+
+  /** A Worker request can span many transactions. Honor a demotion between calls. */
+  currentActor(actor: Actor, now: number): Actor | undefined {
+    if (actor.kind === "user") return { ...actor, role: lowered(this.store, actor.id, actor.role) };
+    return this.tokenActor(actor, now);
   }
 
   mutate(input: MutateInput): MutateOutcome {

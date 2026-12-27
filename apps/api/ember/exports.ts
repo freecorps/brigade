@@ -31,7 +31,7 @@ function authorized(
   | { ok: false; code: string } {
   const { shard } = emberWorkspace(c);
   if (shard.workspace() !== input.workspaceId) return { ok: false, code: "not_found" };
-  const acting = shard.tokenActor(input.actor, c.now);
+  const acting = shard.currentActor(input.actor, c.now);
   if (!acting) return { ok: false, code: "unauthenticated" };
   if (shard.gone(acting.by ?? acting.id, c.now)) return { ok: false, code: "not_a_member" };
   if (!isRole(acting.role) || !allows(acting, "data:export")) {
@@ -194,12 +194,13 @@ export const record = internalMutationGeneric({
     },
   ): { ok: boolean; code?: string } => {
     const c = ctx as MutationCtx;
-    const { shard } = emberWorkspace(c);
-    if (shard.workspace() !== input.workspaceId) return { ok: false, code: "not_found" };
+    const access = authorized(c, input);
+    if (!access.ok) return access;
+    const { shard, acting } = access;
     const { result } = shard.mutate({
       clientId: "api",
       mutationId: input.args.id,
-      actor: input.actor,
+      actor: acting,
       name: "export.record",
       args: input.args,
       now: c.now,

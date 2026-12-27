@@ -211,12 +211,18 @@ export async function workspacePostmortems(
   if (await onEmber(env, workspaceId)) {
     const shard = { SHARD: env.SHARD! };
     return {
-      requestPostmortemDraft: (id, actor, incidentId) =>
-        emberMutation(shard, id, "postmortems:requestDraft", {
-          workspaceId: id,
-          actor,
-          incidentId,
-        }),
+      async requestPostmortemDraft(id, actor, incidentId) {
+        const input = { workspaceId: id, actor, incidentId };
+        for (;;) {
+          const result = await emberMutation<DraftRequestResult | "indexing">(
+            shard,
+            id,
+            "postmortems:requestDraft",
+            input,
+          );
+          if (result !== "indexing") return result;
+        }
+      },
       readPostmortemRevisions: (id, actor, incidentId) =>
         emberMutation(shard, id, "postmortems:revisions", { workspaceId: id, actor, incidentId }),
       finishPostmortemDraft: (id, incidentId, requestId, outcome) =>

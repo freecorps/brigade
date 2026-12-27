@@ -61,7 +61,11 @@ export const TOKEN_KIND = "token";
  * `WorkspaceDO.tokenActor` does: a demotion the shard already ran holds at once, not only once the token's claims
  * catch up (up to 5 minutes). A member without a copy yet keeps the claim's role: their first `member.sync` writes it.
  */
-function lowered(store: Pick<Store<BrigadeTables>, "get">, memberId: string, role: Role): Role {
+export function lowered(
+  store: Pick<Store<BrigadeTables>, "get">,
+  memberId: string,
+  role: Role,
+): Role {
   const copy = store.get("members", memberId);
   return copy && ROLES.indexOf(copy.role) > ROLES.indexOf(role) ? copy.role : role;
 }

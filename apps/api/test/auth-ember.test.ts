@@ -292,7 +292,7 @@ describe("the Ember engine", () => {
     expect(await journal()).toBe(0);
   });
 
-  test("a copy D1 never got is written by the object's alarm, from the user's current row", async () => {
+  test("a restarted Auth object keeps the session and repairs the stale D1 copy", async () => {
     const enzo = await signUp("Enzo");
     // As if the hook had died before D1 took the copy: the journal row stays, and D1 has an older name.
     await env.DB.prepare(`update "user" set name = 'stale', "updatedAt" = ? where id = ?`)
@@ -307,9 +307,15 @@ describe("the Ember engine", () => {
       // What the object's next start does with a journal row left behind.
       return state.storage.setAlarm(Date.now() + 60_000);
     });
-    expect(await runDurableObjectAlarm(authObject())).toBe(true);
+    expect(await journal()).toBe(1);
+    await expect(
+      runInDurableObject(authObject(), (_instance, state) => state.abort("restart Auth")),
+    ).rejects.toThrow(/restart Auth/);
+    const session = await call("/get-session", undefined, enzo.cookie, "GET");
+    expect(await session.json()).toMatchObject({ user: { id: enzo.id } });
+    // Startup can rearm the overdue journal before the test can fire the alarm itself.
+    await vi.waitFor(async () => expect(await journal()).toBe(0), { timeout: 5000 });
     expect((await copied(enzo.id))?.name).toBe("Enzo");
-    expect(await journal()).toBe(0);
   });
 });
 

@@ -656,6 +656,11 @@ local tests, not a rollback on an existing deployment.
 - **Deployment.** The wire protocol stays at version 1, so an app on the 0.11.2 client works with this server.
   `@freecorps/ember-react-native` has no native code.
 
+**Ember 0.12.2 (2026-12-28).** All Ember packages use the same release. Nothing in Brigade changes with it. Its fix to
+the next token after a user's own change is for `ember.refresh: { mode: "worker" }`, which Brigade does not use: its
+clients get their tokens from `POST /ember-token/:workspace`. The attachment fix of 0.12.1 is in
+`@freecorps/ember-email`, which Brigade does not use either. Tables, wire protocol and native code stay as they were.
+
 Kept as they are, on purpose:
 
 - **G1, G6**: Brigade's payload, envelope and delivery rules (critical sounds, CallKit, the handle fallback, a token of

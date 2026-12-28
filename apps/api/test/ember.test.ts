@@ -1,7 +1,7 @@
 // Ember inside the API Worker (RFC 0016, src/ember.ts): the token, the auth hook's D1 checks, and `/ember` serving a
 // workspace only once D1 says its engine is `ember`.
 import { env, exports } from "cloudflare:workers";
-import { createExecutionContext } from "cloudflare:test";
+import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import {
   alertSourceToken,
   heartbeatToken,
@@ -1187,6 +1187,26 @@ describe("a page the Queue is late with, on an Ember workspace", () => {
 });
 
 describe("the shard's own send of late pages", () => {
+  test("leases batch after batch, only the first as the current tick", async () => {
+    const leases: unknown[] = [];
+    const event = { id: "evt_1", type: "incident.declared", workspaceId: "ws_1" };
+    await sendOverdue(
+      {
+        env: {},
+        runMutation: async (ref, args) => {
+          const name = getFunctionName(ref as never);
+          if (name === "paging:plan") return { send: false, reason: "not_found" };
+          if (name !== "paging:overdue") return null;
+          leases.push(args);
+          return leases.length < 3 ? [{ event, tries: 1 }] : [];
+        },
+      },
+      env as never,
+      () => Promise.resolve(Response.json({ status: 200 })),
+    );
+    expect(leases).toEqual([{}, { more: true }, { more: true }]);
+  });
+
   test("fails its job when the first lease fails, so the scheduler runs it again", async () => {
     await expect(
       sendOverdue(
@@ -1198,6 +1218,86 @@ describe("the shard's own send of late pages", () => {
         () => Promise.resolve(Response.json({ status: 200 })),
       ),
     ).rejects.toThrow("storage reset");
+  });
+});
+
+describe("the shard's upkeep ticks in Ember's own scheduler", () => {
+  test("a monitor paused and resumed many times leaves one pending tick, and old extra ones end", async () => {
+    const { userId, workspaceId } = await owner();
+    await provision(workspaceId, userId);
+    const shard = workspaceShard(workspaceId);
+    const stub = env.SHARD.getByName(shard);
+    const call = (fn: string, args: unknown) =>
+      (stub as unknown as { mutation(...a: unknown[]): Promise<Outcome> }).mutation(
+        shard,
+        fn,
+        args,
+        null,
+        true,
+      );
+    const actor = { kind: "user", id: userId, role: "owner" };
+    const mutate = async (name: string, args: unknown) =>
+      expect(await call("workspace:serverMutate", { name, args, actor })).toMatchObject({
+        ok: true,
+        value: { ok: true },
+      });
+    const sql = (statement: string, ...bindings: unknown[]) =>
+      runInDurableObject(stub, (_shard, state) =>
+        state.storage.sql.exec(statement, ...bindings).toArray(),
+      );
+    const ticks = () =>
+      sql("select run_at as at from _jobs where fn = 'monitors:tick' and state = 'pending'");
+    const current = () => sql("select at from ember_ticks where key = ?", "monitors");
+    const id = newId("mon", Date.now(), (n) => crypto.getRandomValues(new Uint8Array(n)));
+    await mutate("monitor.createHeartbeat", {
+      id,
+      name: "Nightly backup",
+      intervalSeconds: 60,
+      graceSeconds: 30,
+      tokenHash: "0".repeat(64),
+    });
+    for (let n = 0; n < 5; n++) {
+      await mutate("monitor.setPaused", { id, paused: true });
+      await mutate("monitor.setPaused", { id, paused: false });
+      // The tick runs, and leaves the next one pending for the change after to replace.
+      await vi.waitFor(async () => expect((await current())[0]?.at).toBeGreaterThan(Date.now()), {
+        timeout: 5000,
+      });
+    }
+    // One, or two when a change shares a batch with the tick that ran: its job is not listed yet, so not cancelled.
+    expect((await ticks()).length).toBeLessThanOrEqual(2);
+    const before = await current();
+    await runInDurableObject(stub, (_shard, state) => {
+      // As an older version left them: jobs beside the current one, due before it.
+      state.storage.sql.exec(
+        "update _jobs set run_at = ? where fn = 'monitors:tick' and state = 'pending' and run_at <> ?",
+        Date.now(),
+        before[0]!.at!,
+      );
+      const columns = state.storage.sql
+        .exec<{ name: string }>("select name from pragma_table_info('_jobs')")
+        .toArray()
+        .map((row) => row.name);
+      const copied = columns.filter((name) => !["id", "job_id", "run_at"].includes(name));
+      for (let n = 0; n < 3; n++) {
+        state.storage.sql.exec(
+          `insert into _jobs (job_id, run_at, ${copied.join(", ")})
+           select job_id || ?, ?, ${copied.join(", ")} from _jobs
+           where fn = 'monitors:tick' and state = 'pending' order by run_at desc limit 1`,
+          `x${n}`,
+          Date.now(),
+        );
+      }
+    });
+    await runInDurableObject(stub, (shard) => (shard as { alarm(): Promise<void> }).alarm());
+    await vi.waitFor(
+      async () =>
+        expect(await sql("select run_at as at from _jobs where fn = 'monitors:tick'")).toEqual(
+          before,
+        ),
+      { timeout: 5000 },
+    );
+    expect(await current()).toEqual(before);
   });
 });
 

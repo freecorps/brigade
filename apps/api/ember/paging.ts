@@ -34,7 +34,7 @@ import type { BrigadeEvent } from "../src/outbox.ts";
 import { EMBER_MEMBER_REPAIR_DELAY_MS } from "./members.ts";
 import { Escalations } from "../src/escalation.ts";
 import { emberWorkspace, type EmberShard } from "./shard-facade.ts";
-import { holdTicks, indexBatch, tickAt, type TickKey, retired } from "./ticks.ts";
+import { holdTicks, indexBatch, retired, takeTick, tickAt, type TickKey } from "./ticks.ts";
 import { unindexed } from "./indexes.ts";
 
 export { TICK_LEASE_MS, TICK_RETRY_MS } from "./ticks.ts";
@@ -165,10 +165,7 @@ export const tick = internalMutationGeneric({
     const c = ctx as MutationCtx;
     const { pager: p, workspace, check, shard } = pager(c);
     if (workspace === undefined) return { fired: 0, released: 0, replayed: 0 };
-    // This tick is the one scheduled: the next is whatever is due after it.
-    c.sql.exec("delete from ember_ticks where key = 'paging'");
-    // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
-    if (retired(c)) return { fired: 0, released: 0, replayed: 0 };
+    if (!takeTick(c, "paging")) return { fired: 0, released: 0, replayed: 0 };
     // Continue a successful legacy batch immediately. Replays and releases still run on each tick.
     const indexing = indexBatch(c, "escalation_timers").more;
     if (indexing) tickAt(c, c.now);
@@ -203,9 +200,7 @@ export const remind = internalMutationGeneric({
     const c = ctx as MutationCtx;
     const { shard } = emberWorkspace(c);
     if (shard.workspace() === undefined) return { reminded: 0 };
-    c.sql.exec("delete from ember_ticks where key = 'reminders'");
-    // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
-    if (retired(c)) return { reminded: 0 };
+    if (!takeTick(c, "reminders")) return { reminded: 0 };
     // Only the open set is capped (500). Finish legacy index pages before reading owners,
     // even if the background backfill stopped. Never send from a partial index.
     if (indexBatch(c, "follow_ups").more) {
@@ -336,17 +331,16 @@ function receiptAnswer(code: string): ReceiptResult {
 /**
  * The pages the Queue has not brought in time, leased to the shard's own send (`local:send`, ember/local.ts): see
  * `Pager.overdue`. Each is due again a lease later, so a send that never finishes comes back; the next send is
- * scheduled at the earliest still watched.
+ * scheduled at the earliest still watched. `more` is a run's next batch.
  */
 export const overdue = internalMutationGeneric({
-  args: {},
-  handler: (ctx): { event: BrigadeEvent; tries: number }[] => {
+  args: { more: v.optional(v.boolean()) },
+  handler: (ctx, { more }: { more?: boolean }): { event: BrigadeEvent; tries: number }[] => {
     const c = ctx as MutationCtx;
     const { pager: p, workspace, check } = pager(c, "local");
     if (workspace === undefined) return [];
-    c.sql.exec("delete from ember_ticks where key = 'local'");
-    // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
-    if (retired(c)) return [];
+    // A run's later batches lease on whatever tick is current: only its first has to be that tick.
+    if (more ? retired(c) : !takeTick(c, "local")) return [];
     const leased = p.overdue(c.now);
     const next = p.pendingAt();
     if (next !== null) tickAt(c, next, "local");

@@ -1,6 +1,7 @@
 // The shard's upkeep ticks (`paging:tick` and `paging:remind`, ember/paging.ts, and `local:send`, ember/local.ts): what
-// `WorkspaceDO`'s alarm does, as scheduler jobs at the earliest each needs one. `ember_ticks` holds the earliest scheduled, so the many calls that
-// each want one leave a single job. A module of its own, so `run()` (ember/workspace.ts) can arm it after a mutation
+// `WorkspaceDO`'s alarm does, as scheduler jobs at the earliest each needs one. `ember_ticks` holds the time of each one's
+// current tick, so the many calls that each want one leave a single job (`tickAt`), and a job that is not the current
+// one does nothing (`takeTick`). A module of its own, so `run()` (ember/workspace.ts) can arm it after a mutation
 // that moved a timer, without importing the paging functions.
 
 import { internalMutationGeneric, type MutationCtx } from "@freecorps/ember-server";
@@ -25,6 +26,12 @@ export const TICK_RETRY_MS = 5 * 1000;
 
 /** How long an overdue tick is waited for before another is scheduled in its place. */
 export const TICK_LEASE_MS = 60 * 1000;
+
+/**
+ * How far ahead of the clock a tick's row may be for the job reading it to still be its own: the clock may step back a
+ * little between the scheduler starting a job at its time and the job reading the clock.
+ */
+export const TICK_SKEW_MS = 1000;
 
 /** The soonest a tick may be scheduled from inside the mutation `ctx` (`holdTicks`). */
 const floors = new WeakMap<MutationCtx, number>();
@@ -58,15 +65,16 @@ export const JOBS = {
 } as const;
 export type TickKey = keyof typeof JOBS;
 
-/**
- * Schedules tick `key` at `at` unless one is already due by then (`ember_ticks` holds the earliest one scheduled),
- * so the many calls that each want one leave a single job.
- */
 /** Whether this shard was turned back to its `WorkspaceDO` (`migration:disarm`): it then schedules no upkeep. */
 export function retired(ctx: MutationCtx): boolean {
   return (ctx.sql.exec("select 1 from shard_meta where key = 'retired'") as unknown[]).length > 0;
 }
 
+/**
+ * Schedules tick `key` at `at` unless one is already due by then: `ember_ticks` holds the time of the current one, the
+ * earliest anybody still needs, so the many calls that each want one leave a single job. An earlier time replaces the
+ * pending tick.
+ */
 export function tickAt(ctx: MutationCtx, at: number, key: TickKey = "paging"): void {
   if (retired(ctx)) return;
   at = Math.max(at, floors.get(ctx) ?? 0);
@@ -82,6 +90,57 @@ export function tickAt(ctx: MutationCtx, at: number, key: TickKey = "paging"): v
     when,
   );
   ctx.scheduler.runAt(when, JOBS[key], {});
+  if (row && row.at > when) cancelAfter(ctx, when, key);
+}
+
+/**
+ * Cancels the pending jobs of tick `key` scheduled later than `when`, which a tick at `when` has just replaced, in the
+ * same transaction. Never one that is due, running or being retried: a job keeps the time it was scheduled for, which
+ * is then past. Only tidying, since a job left behind finds it is not the current one (`takeTick`): one scheduled by
+ * another mutation of the same batch is not listed yet, and a failure here is logged and never fails the mutation (a
+ * page, an escalation).
+ */
+function cancelAfter(ctx: MutationCtx, when: number, key: TickKey): void {
+  try {
+    for (const job of ctx.scheduler.list({ state: "pending" })) {
+      if (job.name === JOBS[key] && job.scheduledTime > when) ctx.scheduler.cancel(job.id);
+    }
+  } catch (error) {
+    console.error(
+      JSON.stringify({
+        message: "cancelling a replaced tick failed",
+        tick: key,
+        error: String(error),
+      }),
+    );
+  }
+}
+
+/**
+ * Whether the tick `key` running now is the current one, taking its row if so: the tick then does its work and
+ * schedules the next. One that is not (its row is gone, or not due yet: another job is scheduled for then) must do
+ * nothing and schedule nothing, or each would keep a chain of its own going for good. That is also how the extra
+ * chains older versions left behind end.
+ *
+ * The row goes in the tick's own transaction: one that throws leaves it due, so its retry is still the current tick,
+ * and one whose job is lost leaves it overdue, for the next `tickAt` or `sweep` to schedule again. False too on a
+ * shard turned back to its `WorkspaceDO` (`retired`), which keeps no upkeep.
+ *
+ * A job that finds the row less than `TICK_SKEW_MS` ahead may be the current one, early by the clock: it asks for
+ * another run at the row's time, or only `sweep` would bring the tick back, minutes late. One job in, one job out, and
+ * whichever runs second then finds the row gone or moved on: it never becomes a chain.
+ */
+export function takeTick(ctx: MutationCtx, key: TickKey): boolean {
+  // The key always as a parameter: `ctx.sql` refuses a schema table's name (`monitors`, `slack`, `webhooks`) quoted in
+  // a statement.
+  const [row] = ctx.sql.exec("select at from ember_ticks where key = ?", key) as { at: number }[];
+  if (!row) return false;
+  if (row.at > ctx.now) {
+    if (row.at - ctx.now < TICK_SKEW_MS) ctx.scheduler.runAt(row.at, JOBS[key], {});
+    return false;
+  }
+  ctx.sql.exec("delete from ember_ticks where key = ?", key);
+  return !retired(ctx);
 }
 
 /**

@@ -47,6 +47,7 @@ const legacyTimers = internalMutationGeneric({
 test("a paging tick resumes legacy timer batches and arms the earliest deadline", () => {
   const { engine } = shard();
   engine.runMutation("test:legacyTimers", {});
+  engine.runMutation("test:leave", { key: "paging", at: T });
   for (const runAt of [T, T, T + 9800]) {
     const tick = engine.runMutation("paging:tick", {});
     expect(tick.usage!.documentsRead).toBeLessThan(240);

@@ -290,7 +290,8 @@ describe("the status page on Ember", () => {
       done: { page: true, cleared: [], released: [] },
       started: first.started,
     });
-    s.tick(2000);
+    // At the soonest a tick may follow another (`TICK_RETRY_MS`).
+    s.tick(5000);
     expect(s.call("status:plan", { kv: true }).value).not.toBe(null);
   });
 

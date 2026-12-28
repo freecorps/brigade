@@ -21,7 +21,7 @@ import * as monitors from "../monitors.ts";
 import * as paging from "../paging.ts";
 import * as status from "../status.ts";
 import * as ticks from "../ticks.ts";
-import { JOBS, TICK_LEASE_MS, tickAt, type TickKey } from "../ticks.ts";
+import { JOBS, TICK_LEASE_MS, TICK_SKEW_MS, tickAt, type TickKey } from "../ticks.ts";
 import { PAGE_QUEUE_GRACE_MS } from "../../src/paging.ts";
 import type { BrigadeEvent } from "../../src/outbox.ts";
 import { local } from "./stubs.ts";
@@ -101,6 +101,8 @@ type Out = {
 
 function shard() {
   let clock = T;
+  /** How far the functions' clock is behind the scheduler's, for the next job alone. */
+  let behind = 0;
   let jobs: Job[] = [];
   const ran: { fn: string; at: number }[] = [];
   /** Times each function still throws, after its work. */
@@ -135,7 +137,7 @@ function shard() {
       ticks,
       test: { rows, eventRows, sql, ask, legacyTimers },
     } as never,
-    now: () => clock,
+    now: () => clock - behind,
     scheduledFunctions: {
       get: (one: string) => {
         const job = jobs.find((j) => j.id === one);
@@ -207,6 +209,8 @@ function shard() {
     sent,
     now: () => clock,
     breakListing: () => (listing = false),
+    /** The clock steps back `ms` just as the next job starts, for that job alone. */
+    stepBack: (ms: number) => (behind = ms),
     mutate: (name: string, args: unknown, as = ANA) =>
       call(
         "workspace:mutate",
@@ -247,6 +251,8 @@ function shard() {
       return lost;
     },
     find: (lost: Job[]) => jobs.push(...lost),
+    /** Moves the clock and runs nothing: the scheduler is late. */
+    sleep: (ms: number) => (clock += ms),
     /** Moves the clock, running each upkeep job at its time; one that throws is retried, five times in all. */
     advance: async (ms: number) => {
       const until = clock + ms;
@@ -266,6 +272,7 @@ function shard() {
           job.next = clock + SECOND * 2 ** (job.attempts - 1);
           if (job.attempts >= 5) jobs = jobs.filter((one) => one !== job);
         }
+        behind = 0;
       }
       clock = until;
     },
@@ -380,6 +387,48 @@ describe("every tick kind keeps one chain", () => {
     expect(s.chains(key)).toEqual([10 * MINUTE]);
   });
 
+  test.each(KEYS)("%s: moving its tick leaves every other kind's job and row alone", (key) => {
+    const s = shard();
+    for (const one of KEYS) s.call("test:ask", { key: one, at: [T + 10 * MINUTE] });
+    s.call("test:ask", { key, at: [T + 5 * MINUTE] });
+    for (const one of KEYS) {
+      const at = one === key ? 5 * MINUTE : 10 * MINUTE;
+      expect([one, s.chains(one), s.row(one)]).toEqual([one, [at], T + at]);
+    }
+  });
+
+  test.each(KEYS)("%s: a lost tick is scheduled again by the sweep, once", (key) => {
+    const s = shard();
+    s.call("test:ask", { key, at: [T + MINUTE] });
+    s.lose(key);
+    s.sleep(MINUTE + TICK_LEASE_MS);
+    // At its lease's end it may still be only late.
+    expect(s.call("ticks:sweep")).toEqual([]);
+    s.sleep(1);
+    expect(s.call("ticks:sweep")).toEqual([key]);
+    expect(s.chains(key)).toEqual([s.now() - T]);
+    expect(s.row(key)).toBe(s.now());
+    expect(s.call("ticks:sweep")).toEqual([]);
+  });
+
+  test.each(KEYS)(
+    "%s: a clock that steps back as the tick starts does not lose it",
+    async (key) => {
+      const s = shard();
+      const at = T + 5 * MINUTE;
+      s.call("test:ask", { key, at: [at] });
+      s.stepBack(1);
+      await s.advance(5 * MINUTE);
+      // Early by its own clock, then again at the row's time, which takes it.
+      expect(s.ran).toEqual([
+        { fn: JOBS[key], at },
+        { fn: JOBS[key], at },
+      ]);
+      expect(s.row(key)).not.toBe(at);
+      expect(s.chains(key)).toEqual([]);
+    },
+  );
+
   test("a replaced tick that could not be cancelled still ends, and never fails the change", async () => {
     const s = shard();
     const mon = monitor(s);
@@ -422,6 +471,22 @@ describe("the monitors' chain", () => {
     s.ran.length = 0;
     await s.advance(10 * MINUTE);
     // Once a minute: no check lost, none twice.
+    expect(s.ran).toHaveLength(10);
+  });
+
+  test("jobs that come just before the current one, as if the clock stepped back, make no chain", async () => {
+    const s = shard();
+    monitor(s);
+    await s.advance(10 * SECOND);
+    for (let turn = 0; turn < 3; turn++) {
+      const at = s.row("monitors")!;
+      for (let n = 1; n <= 20; n++) s.extra("monitors", at - n * 45);
+      expect(20 * 45).toBeLessThan(TICK_SKEW_MS);
+      await s.advance(at - s.now() + SECOND);
+      expect(s.chains("monitors")).toHaveLength(1);
+    }
+    s.ran.length = 0;
+    await s.advance(10 * MINUTE);
     expect(s.ran).toHaveLength(10);
   });
 
@@ -476,6 +541,20 @@ describe("paging loses nothing when a tick is replaced", () => {
       { level: 1, at: T },
       { level: 2, at: nextAt },
     ]);
+  });
+
+  test("a level fires on time when the clock steps back as its tick starts", async () => {
+    const s = shard();
+    const nextAt = escalating(s);
+    // Past the shard's own send, so the next job is the level's tick.
+    await s.advance(nextAt - T - 1);
+    s.stepBack(TICK_SKEW_MS - 1);
+    await s.advance(1);
+    expect(levels(s)).toEqual([
+      { level: 1, at: T },
+      { level: 2, at: nextAt },
+    ]);
+    expect(s.chains("paging")).toHaveLength(1);
   });
 
   test("a tick that throws is still the current one when it is retried, and a change meanwhile adds none", async () => {

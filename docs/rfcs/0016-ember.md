@@ -612,7 +612,8 @@ or over a shard written by 0.8.0.
   with no optional field, and no document is inserted and then patched.
 - **One chain per upkeep tick.** `ember_ticks` holds the time of each tick's current job, the earliest anybody still
   needs. An earlier time replaces the pending job and cancels it (`tickAt`). A job that runs while the row is gone or
-  not due yet is not the current one: it does nothing and schedules nothing (`takeTick`). Without that, each
+  not due yet is not the current one: it does nothing and schedules nothing (`takeTick`), except that within
+  a second of the row's time it asks to run again then, in case the clock stepped back. Without that, each
   replaced `monitors` tick kept a chain of its own for good. The row is taken in the tick's own transaction, so a tick
   that throws is still the current one when it is retried, and one whose job is lost is scheduled again by
   `ticks:sweep`, or by the next change that asks for that tick, once it is `TICK_LEASE_MS` overdue.

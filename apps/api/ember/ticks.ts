@@ -27,6 +27,12 @@ export const TICK_RETRY_MS = 5 * 1000;
 /** How long an overdue tick is waited for before another is scheduled in its place. */
 export const TICK_LEASE_MS = 60 * 1000;
 
+/**
+ * How far ahead of the clock a tick's row may be for the job reading it to still be its own: the clock may step back a
+ * little between the scheduler starting a job at its time and the job reading the clock.
+ */
+export const TICK_SKEW_MS = 1000;
+
 /** The soonest a tick may be scheduled from inside the mutation `ctx` (`holdTicks`). */
 const floors = new WeakMap<MutationCtx, number>();
 
@@ -119,12 +125,20 @@ function cancelAfter(ctx: MutationCtx, when: number, key: TickKey): void {
  * The row goes in the tick's own transaction: one that throws leaves it due, so its retry is still the current tick,
  * and one whose job is lost leaves it overdue, for the next `tickAt` or `sweep` to schedule again. False too on a
  * shard turned back to its `WorkspaceDO` (`retired`), which keeps no upkeep.
+ *
+ * A job that finds the row less than `TICK_SKEW_MS` ahead may be the current one, early by the clock: it asks for
+ * another run at the row's time, or only `sweep` would bring the tick back, minutes late. One job in, one job out, and
+ * whichever runs second then finds the row gone or moved on: it never becomes a chain.
  */
 export function takeTick(ctx: MutationCtx, key: TickKey): boolean {
   // The key always as a parameter: `ctx.sql` refuses a schema table's name (`monitors`, `slack`, `webhooks`) quoted in
   // a statement.
   const [row] = ctx.sql.exec("select at from ember_ticks where key = ?", key) as { at: number }[];
-  if (!row || row.at > ctx.now) return false;
+  if (!row) return false;
+  if (row.at > ctx.now) {
+    if (row.at - ctx.now < TICK_SKEW_MS) ctx.scheduler.runAt(row.at, JOBS[key], {});
+    return false;
+  }
   ctx.sql.exec("delete from ember_ticks where key = ?", key);
   return !retired(ctx);
 }

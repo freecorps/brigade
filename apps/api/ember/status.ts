@@ -36,7 +36,7 @@ import {
 } from "../src/status-page.ts";
 import { emberWorkspace, type EmberShard } from "./shard-facade.ts";
 import { run, workspaceLimits } from "./workspace.ts";
-import { holdTicks, tickAt, retired } from "./ticks.ts";
+import { holdTicks, retired, takeTick, tickAt } from "./ticks.ts";
 import {
   appendHistory,
   beginSnapshot,
@@ -190,9 +190,7 @@ export const plan = internalMutationGeneric({
     const { shard } = emberWorkspace(c);
     const workspaceId = shard.workspace();
     if (workspaceId === undefined) return null;
-    c.sql.exec("delete from ember_ticks where key = 'status'");
-    // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
-    if (retired(c)) return null;
+    if (!takeTick(c, "status")) return null;
     const out = meta(c, PUSHING);
     if (out !== undefined && c.now - out < STATUS_PUSH_ABANDON_MS) {
       // Its record arms the next push; this tick stands in should it never come.
@@ -340,9 +338,7 @@ export const maintenance = internalMutationGeneric({
     holdTicks(c);
     const { shard } = emberWorkspace(c);
     if (shard.workspace() === undefined) return { advanced: 0 };
-    c.sql.exec("delete from ember_ticks where key = 'maintenance'");
-    // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
-    if (retired(c)) return { advanced: 0 };
+    if (!takeTick(c, "maintenance")) return { advanced: 0 };
     let advanced = 0;
     for (const row of shard.store.scan("status_maintenance")) {
       const at =
@@ -663,9 +659,7 @@ export const domainDue = internalMutationGeneric({
     const { shard } = emberWorkspace(c);
     const workspaceId = shard.workspace();
     if (workspaceId === undefined) return null;
-    c.sql.exec("delete from ember_ticks where key = 'domain'");
-    // Turned back to its WorkspaceDO (`migration:disarm`): this shard keeps no upkeep.
-    if (retired(c)) return null;
+    if (!takeTick(c, "domain")) return null;
     const out = meta(c, CHECKING);
     if (out !== undefined && c.now - out < DOMAIN_CHECK_LEASE_MS) {
       tickAt(c, out + DOMAIN_CHECK_LEASE_MS, "domain");

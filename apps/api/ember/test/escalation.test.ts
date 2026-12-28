@@ -206,6 +206,7 @@ const seed = internalMutationGeneric({
   args: { start: v.number() },
   handler(ctx, { start }: { start: number }) {
     const db = (ctx as MutationCtx).db;
+    tickModule.tickAt(ctx as MutationCtx, ctx.now, "reminders");
     for (let n = start; n < start + 100; n++) {
       const id = "legacy" + n;
       const data = JSON.stringify({

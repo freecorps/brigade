@@ -610,6 +610,12 @@ or over a shard written by 0.8.0.
   before. Nothing in Brigade reads finished jobs (`ctx.scheduler.get`/`list`); `ember_ticks` holds what the ticks
   need. Ember's sparse indexes and `insert(table, (id) => doc)` do not apply: every Brigade table is `{ id, data }`
   with no optional field, and no document is inserted and then patched.
+- **One chain per upkeep tick.** `ember_ticks` holds the time of each tick's current job, the earliest anybody still
+  needs. An earlier time replaces the pending job and cancels it (`tickAt`). A job that runs while the row is gone or
+  not due yet is not the current one: it does nothing and schedules nothing (`takeTick`). Without that, each
+  replaced `monitors` tick kept a chain of its own for good. The row is taken in the tick's own transaction, so a tick
+  that throws is still the current one when it is retried, and one whose job is lost is scheduled again by
+  `ticks:sweep`, or by the next change that asks for that tick, once it is `TICK_LEASE_MS` overdue.
 - **Better Auth 1.7.17 → 1.7.29.** `@freecorps/ember-auth` 0.10 needs `~1.7.28`. The lockfile holds one copy of each
   Better Auth package. None of the "action required" notes in 1.7.18 to 1.7.29 covers an API or option Brigade uses.
 

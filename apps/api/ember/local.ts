@@ -82,7 +82,10 @@ export async function sendOverdue(
   for (let batch = 0; batch < MAX_BATCHES; batch++) {
     let due: { event: BrigadeEvent; tries: number }[];
     try {
-      due = (await ctx.runMutation(OVERDUE, {})) as { event: BrigadeEvent; tries: number }[];
+      due = (await ctx.runMutation(OVERDUE, batch === 0 ? {} : { more: true })) as {
+        event: BrigadeEvent;
+        tries: number;
+      }[];
     } catch (error) {
       log("reading the pages the queue has not brought failed", { error: String(error) });
       // Its rollback took the next send's arming with it: fail the job, so the scheduler runs it again. A later batch

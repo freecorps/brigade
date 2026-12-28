@@ -89,6 +89,11 @@ describe("monitors on Ember", () => {
       checks: 1,
       at: T,
     });
+    // Before the fallback is due nothing else is the current tick: it does nothing, and schedules nothing.
+    const early = s.call("monitors:check", {});
+    expect(early.value).toBe(null);
+    expect(early.scheduled).toEqual([]);
+    s.tick(60_000);
     expect((s.call("monitors:check", {}).value as { pushes: unknown[] }).pushes).toEqual([]);
     // Monitors left: the next tick is wanted, and the fallback from `check` already stands for it.
     const armed = s.call("monitors:arm", {});

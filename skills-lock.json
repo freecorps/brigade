@@ -1,245 +1,287 @@
 {
-  "version": 1,
   "skills": {
     "agents-sdk": {
-      "source": "cloudflare/skills",
-      "sourceType": "github",
+      "computedHash": "d801da741d657680ab9013218d36a9caa2b97e235435bf5166f7082565968d3f",
       "skillPath": "skills/agents-sdk/SKILL.md",
-      "computedHash": "f0f05a346b672f9f8672ec2b1d0acd1af4414351f7c2e53f2e6da5896c4e5c01"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     },
     "animate": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "588a8f7b37c3f37762ad10a552a74b6d6b608c720ea00d9dd798e0d50416100a",
       "skillPath": "skills/animate/SKILL.md",
-      "computedHash": "7598d33e7f60dd5c24531eaaa897621cc3bdb48e8050324211627973bc59c4ce"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "animate-expo": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "3cbc0a9466a1404de98bec73eb6789257556e632f82c58319308a64ff42a5771",
       "skillPath": "skills/animate-expo/SKILL.md",
-      "computedHash": "5de09593d564091f9db60aabede7bed760251e118548272050a247c653c417d2"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "animation-performance": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "7d30550a55e485e50e29342f2f32186f7c487a48c1f2b57fa4a7238bc2629869",
       "skillPath": "skills/animation-performance/SKILL.md",
-      "computedHash": "b68ba704106e27b1f83df0cb817e09ec947abb76825d86eabdee2954b6c1bb84"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "animation-vocabulary": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "1c50a737b755ff021f5216c7b89af3734ba0f9a908d0b540d3e9979f52fef3e2",
       "skillPath": "skills/animation-vocabulary/SKILL.md",
-      "computedHash": "0058036865ecbb864fd0c4132efcc62425355d6e99c7e6ef6a936742d62a5dea"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "apple-design": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "118d450c2d6ca54fee5f56cf8883fa3231bc2d917bb8f5a3f87488162c55fac9",
       "skillPath": "skills/apple-design/SKILL.md",
-      "computedHash": "0190417d092a0df447b000154e39733ea6d97efad6d3bec8a6ce3845aeb88914"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "ask-sonner": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "3d53f948bd8b19993b70d66929f70fa5ddb44bca6018e2c29f9cec6c8bf2b9cf",
       "skillPath": "skills/ask-sonner/SKILL.md",
-      "computedHash": "8bd257b845985f4b35b603b510a126604176521094af79c4b7347ffeb8a8f7ab"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "break-ui": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "accfc40025b4cc57475bebdcef52153a1598beec2794d6f11dec5cbbd79481c9",
       "skillPath": "skills/break-ui/SKILL.md",
-      "computedHash": "60ada67662925f4df5e3c6ff41cac3ab241b66f8898100a5ffcd7ba7196cb868"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "cloudflare": {
-      "source": "cloudflare/skills",
-      "sourceType": "github",
+      "computedHash": "bbd0f6301eaa58d492940214ba9927debde03ce47b1c2fbd79f1162ab2bf07dd",
       "skillPath": "skills/cloudflare/SKILL.md",
-      "computedHash": "f08c8c1be96dfad7f9d5418b1345477dd2e55af58c8da01326c9a2616c7ed721"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     },
     "cloudflare-email-service": {
-      "source": "cloudflare/skills",
-      "sourceType": "github",
+      "computedHash": "83dbd4b1e096e0d4c404e3d4a94f2be5254a5876397c7438884be35e8bc9ec6e",
       "skillPath": "skills/cloudflare-email-service/SKILL.md",
-      "computedHash": "ab3734ed36339d1f7c48de02fedd9e42da4f7eee2950a3f094d91cfec604b8d8"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     },
     "design-taste-frontend": {
-      "source": "Leonxlnx/taste-skill",
-      "sourceType": "github",
+      "computedHash": "9212053d2e305edc1cd6c94870f057b5c09b7c056822f898f13f6cec99e1c4ea",
       "skillPath": "skills/taste-skill/SKILL.md",
-      "computedHash": "69021ac7e671c0c0d85d65b570003cef360b1c296323fa28c042884e146478ca"
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
     },
     "durable-objects": {
-      "source": "cloudflare/skills",
-      "sourceType": "github",
+      "computedHash": "9b20692123e916cc74f9248e42438ef38feb2268dbd012c491c66b7342abb19e",
       "skillPath": "skills/durable-objects/SKILL.md",
-      "computedHash": "f328205f9d11381902a160ace4622cd1ac9602acba00b091f6d63f59a6869900"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     },
     "eas-app-stores": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "29a9b4a32ce2b83f14005fbe9ee344b05a477bf436b15c0958d5920813e205f2",
       "skillPath": "plugins/expo/skills/eas-app-stores/SKILL.md",
-      "computedHash": "6976d8bc716ceb92f1b39a738e432a9f6661fcdd950d8fb9870ccf38683b94bf"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "eas-observe": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "79321702ae14dc40b3df5bb328c01de0e4d77e00ffce6acefdfc24be0ff8e927",
       "skillPath": "plugins/expo/skills/eas-observe/SKILL.md",
-      "computedHash": "aa29073acb9dde462d564e6ca14422d881f1f5bb498ef1df8c9164bb01399a92"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "eas-simulator": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "064645c690f60b8fe1b2423826d5f8697ec226081b31783edb8f94a41922f5e2",
       "skillPath": "plugins/expo/skills/eas-simulator/SKILL.md",
-      "computedHash": "fad67399347328a89eeec09f3402906511a9070d760eac009f39ed20e46b0d8b"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "eas-update": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "a013a8a6232fa3449f9363886ff8f8a4cbc0661cc1c9d70681e480dd8b0ca2bb",
       "skillPath": "plugins/expo/skills/eas-update/SKILL.md",
-      "computedHash": "2f9096af7bc51f6fca7a14c8edb4ff64dc3cb44441bcaa721e6784bc943aa81e"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "eas-update-insights": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "4bb880f07e0174b214fc4d531600485862a8fc3a9d41cdf25cb0af4a0c2d1242",
       "skillPath": "plugins/expo/skills/eas-update-insights/SKILL.md",
-      "computedHash": "a9d012b0d39e86bcd14ca336d3378c4fbac9a0403616e8ef5f6120d54f60a454"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "eas-workflows": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "2ec53b797626c8cbf02ba396d43ae4ba03f0c712b46da552e2a78c3222b5b60e",
       "skillPath": "plugins/expo/skills/eas-workflows/SKILL.md",
-      "computedHash": "bdb06b51672749e0776c934e18bd19e45016c559dba1bcc540b1c7dabaf4faaa"
+      "source": "expo/skills",
+      "sourceType": "github"
+    },
+    "ember": {
+      "commit": "78e15efac1c897414b43094907dc4aa38dcd17af",
+      "computedHash": "92430cdd39de2c2c4221822b378c7e6717cb1b0b856aa609723dc5d121878788",
+      "skillPath": "skills/ember/SKILL.md",
+      "source": "freecorps/ember",
+      "sourceType": "github"
+    },
+    "ember-auth": {
+      "commit": "78e15efac1c897414b43094907dc4aa38dcd17af",
+      "computedHash": "529ce59b1aa1a3f9058065a3f80168a962b1cd012ee419433df726a2066818a8",
+      "skillPath": "skills/ember-auth/SKILL.md",
+      "source": "freecorps/ember",
+      "sourceType": "github"
+    },
+    "ember-components": {
+      "commit": "78e15efac1c897414b43094907dc4aa38dcd17af",
+      "computedHash": "a53eda38aff7cb741ec000e0505721d6ca1b8d311ea24d33fb8434046bfa61e8",
+      "skillPath": "skills/ember-components/SKILL.md",
+      "source": "freecorps/ember",
+      "sourceType": "github"
+    },
+    "ember-migrate-convex": {
+      "commit": "78e15efac1c897414b43094907dc4aa38dcd17af",
+      "computedHash": "5f798e72ada644ae7f3364e29daf83fafb37a13d45327791dcd18bfffd6c86c2",
+      "skillPath": "skills/ember-migrate-convex/SKILL.md",
+      "source": "freecorps/ember",
+      "sourceType": "github"
+    },
+    "ember-setup": {
+      "commit": "78e15efac1c897414b43094907dc4aa38dcd17af",
+      "computedHash": "828a5c65ac6472a203d95d486be8f7877b532e9f587d0c34e1ef8fb9672a3d26",
+      "skillPath": "skills/ember-setup/SKILL.md",
+      "source": "freecorps/ember",
+      "sourceType": "github"
+    },
+    "ember-testing": {
+      "commit": "78e15efac1c897414b43094907dc4aa38dcd17af",
+      "computedHash": "07fd88445873a7bbe8f6e6d9dc8d60b4dbd0f6305fd72556be7d44b4b012ce82",
+      "skillPath": "skills/ember-testing/SKILL.md",
+      "source": "freecorps/ember",
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "8c563f971b37710a80a95b88d5f2ea6758b3ec4b66ec15f5bb41850830e8f5ed",
       "skillPath": "skills/emil-design-eng/SKILL.md",
-      "computedHash": "51f2537e04d15911b41d78e2de24c36a0e26d41beae15e82a954fe5496a5eda9"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "expo-animation": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "973d04a96f3b269e88819150d29fb61091a932e1e16e2dd4bb64e85d462c7991",
       "skillPath": "plugins/expo/skills/expo-animation/SKILL.md",
-      "computedHash": "a9db0afeb4469386cedf91e549d3e6a02a93e7f1e7ee1db4ffcd8d2be5247820"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-data-fetching": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "6b41a5861e345aa6aeea4b68d63aafe1601f7e8fe98fe71b27a52578a3cb081a",
       "skillPath": "plugins/expo/skills/expo-data-fetching/SKILL.md",
-      "computedHash": "65ff249dd459aa4daf8cd0c98e34a551dfb579b6f3378fbfc1d80e1732d9750f"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-design-system": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "dc6b097b2a0074c4011c1bd84f2923e20c3823459a64a78b22816741933420e2",
       "skillPath": "plugins/expo/skills/expo-design-system/SKILL.md",
-      "computedHash": "cce2c8d9b30243c2842b5067b3ac6c21aad507e2aa61b78e56d22d194e4753cf"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-dev-client": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "5e322ca4df4cd05d1fee56a1713a24db6c07096b60219149913f308c961918bf",
       "skillPath": "plugins/expo/skills/expo-dev-client/SKILL.md",
-      "computedHash": "01423bf2dc0cab9a37128c4ca8e1018deeb29109b972d781b3c0b477188c5989"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-examples": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "b3c71a2c612804da277a4be194365e4e2850c5fb1e8c5e14c59f265eef4147e8",
       "skillPath": "plugins/expo/skills/expo-examples/SKILL.md",
-      "computedHash": "87b04a0efd937eed5c7d0f700079288e63121df0d46597847e0ff99945bdacf3"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-module": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "776a519f570878c4ad9c4559b200ff5afac2d2d5331bbaa7bc597e31973fa652",
       "skillPath": "plugins/expo/skills/expo-module/SKILL.md",
-      "computedHash": "b7080203feee62412fbf8a6d89d1c4196c8cbeb6de682e848aba56164ad3ac65"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-native-ui": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "09e084de3b6ec5ce81a8ee7d4599d5643302a77b84a48b9c8fe597a4a6563cd1",
       "skillPath": "plugins/expo/skills/expo-native-ui/SKILL.md",
-      "computedHash": "0afc4dd15299d02da2dafefd1775e975ae99f3649f940e1f51d9d00ad6c64706"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-overview": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "230729dcbde8a2891087a09aff74b58dcd45f4b7889d1f8cda6f3726e108c241",
       "skillPath": "plugins/expo/skills/expo-overview/SKILL.md",
-      "computedHash": "cbabcfabc28e0110c4ad4f58d07fa5e95cebe3b4cc49cbfc190bf20a4bdad40e"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-project-structure": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "09c0026a74528adcb5be4b44733f23512b4a18486f97b9368e11663c9fab7549",
       "skillPath": "plugins/expo/skills/expo-project-structure/SKILL.md",
-      "computedHash": "7529399aa63517d004328d0cc90bf86a868fdd945146aff31e32cb19f8577da3"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-router": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "3531ffc3dd02cafcbe9425c81b2912c7e43f0a0760aa85040126909ece917b8b",
       "skillPath": "plugins/expo/skills/expo-router/SKILL.md",
-      "computedHash": "fd3ab5a7526d8ecff6f776144ac6a6dffeac4923a56ac848de2fd2d4d6fb265e"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-ui": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "64ef33a34566fcd0ca84274b92c204bb31afd7842b6ba24c5da6fce1715bd1fb",
       "skillPath": "plugins/expo/skills/expo-ui/SKILL.md",
-      "computedHash": "aacbebd4e76f98abfff29a73a5ef806bf6c34b4e4a5155fbbc6f3bc3866e8cbb"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-upgrade": {
-      "source": "expo/skills",
-      "sourceType": "github",
+      "computedHash": "c591fda392b4d87fa149b4ef0687084525ab2d6bf86912126b514c29fc3c9c10",
       "skillPath": "plugins/expo/skills/expo-upgrade/SKILL.md",
-      "computedHash": "919fd44ea539d9c8d0057edfb092d9602444d7f4ea6302f227caf56684fd6993"
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "find-animation-opportunities": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "6912a27a684feba9dd220349940d8a44e0d7b720cab71042f268a7ed93bf4bab",
       "skillPath": "skills/find-animation-opportunities/SKILL.md",
-      "computedHash": "465d087c41768e4f14ed640dd049036009f613feb55baaa5831b68b33178f9d2"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "improve-animations": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "59a9e59e5c4dee0ee2adc9f3fe5663f5f22e0f96fdae5f727812f84c0ae89c54",
       "skillPath": "skills/improve-animations/SKILL.md",
-      "computedHash": "524ea241e41d58bbdd8e288700fe24f5725e2a2f3ae7186ad7cebf9055058356"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "mobile-native": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "2141766c0a370128cbee3dc004d3f254a411e54f8352e154e73b040e52070e38",
       "skillPath": "skills/mobile-native/SKILL.md",
-      "computedHash": "f221cea36642168df6d3d6d7f236237cbf1ae669138ff7df07775674223d49ad"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "pick-ui-library": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "c5d418c22e298c1c85856dc838190ec366782c0b476752dfae71d32ae8342cd5",
       "skillPath": "skills/pick-ui-library/SKILL.md",
-      "computedHash": "5d2a77bf0ecafbda85aa95fb49999b6d77945d9066ec83d970b62e5b388cd686"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "prototype": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "c9b2890f9c5f4cff4e05d097549dd633c3f17db3c7378b5b7baa823c9f220bf2",
       "skillPath": "skills/prototype/SKILL.md",
-      "computedHash": "77be567d8c946608fdd15e61b62ab383cdf289a194dce2479828b7eda860d3ba"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "review-animations": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "f3c25b26369923340e82b181569cdcca7e803a2f19600cfdca85d559f92e6e8f",
       "skillPath": "skills/review-animations/SKILL.md",
-      "computedHash": "b4e5f0f4fe3e2743c85bf7354108f48a0b9d502cb20ef5c4a9c195da91f93736"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "workers-best-practices": {
-      "source": "cloudflare/skills",
-      "sourceType": "github",
+      "computedHash": "bcfcedb31b78fe053d05df1a3ecbde5d4d18d602205df6092265b97b0d04969b",
       "skillPath": "skills/workers-best-practices/SKILL.md",
-      "computedHash": "e12970301753ed7eaa5ca375d4b98e0e36c9554e8f2809cb4b543c2ea7d9b4b8"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     },
     "wrangler": {
-      "source": "cloudflare/skills",
-      "sourceType": "github",
+      "computedHash": "b93a20defef3ae9f54874ec9953d8575cde54cdfac136938893bd543c8db4e17",
       "skillPath": "skills/wrangler/SKILL.md",
-      "computedHash": "9b410cfe14c41d3d4ace5d42e2e19f4eb96104c659b5ed45abf341db28d81029"
+      "source": "cloudflare/skills",
+      "sourceType": "github"
     },
     "write-swift": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "aba96f69500a765c53e6230e036aacaf1e98f81d5eefd1a15d10d6706dd27b97",
       "skillPath": "skills/write-swift/SKILL.md",
-      "computedHash": "f20bb9cf51dbee1900b264820a12f1d3d378dc4d23ac758e7ba9e644c49a2459"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

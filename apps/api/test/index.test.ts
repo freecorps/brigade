@@ -127,14 +127,24 @@ describe("api worker", () => {
   });
 
   test.for([
-    [{ retryable: true }, 503, "unavailable"],
-    [{ overloaded: true }, 503, "unavailable"],
-    [{}, 500, "internal"],
+    ["boom", { retryable: true }, 503, "unavailable"],
+    ["boom", { overloaded: true }, 503, "unavailable"],
+    ["boom", {}, 500, "internal"],
+    // Not marked by the platform, and yet passing (src/shard-failure.ts): the seconds after a deploy, a refused commit.
+    ["internal error; reference = 0a1b2c3d4e", {}, 503, "unavailable"],
+    [
+      "Durable Object was reset: constraints were violated: FOREIGN KEY constraint failed",
+      {},
+      503,
+      "unavailable",
+    ],
+    // Only the platform's own message, whole: not one the object's code wrote around it.
+    ["saving failed: internal error; reference = 0a1b2c3d4e", {}, 500, "internal"],
   ] as const)(
-    "maps Durable Object error %o to %i and logs one JSON line",
-    async ([flags, status, error]) => {
+    "maps Durable Object error %s %o to %i and logs one JSON line",
+    async ([text, flags, status, error]) => {
       const { id, ana } = await workspace();
-      const failing = Object.assign(new Error("boom"), flags);
+      const failing = Object.assign(new Error(text), flags);
       vi.spyOn(env.WORKSPACE, "getByName").mockReturnValue({
         info: () => Promise.reject(failing),
       } as unknown as ReturnType<typeof env.WORKSPACE.getByName>);
@@ -151,9 +161,9 @@ describe("api worker", () => {
       expect(JSON.parse(String(log.mock.calls[0]![0]))).toEqual({
         message: "WorkspaceDO.info failed",
         workspace: id,
-        retryable: "retryable" in flags,
+        retryable: status === 503 && !("overloaded" in flags),
         overloaded: "overloaded" in flags,
-        error: "Error: boom",
+        error: `Error: ${text}`,
       });
     },
   );

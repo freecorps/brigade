@@ -32,6 +32,7 @@ import { callerOf, unauthenticated } from "./api-tokens.ts";
 import type { Auth } from "./auth.ts";
 import { readBounded } from "./body.ts";
 import { REST_STATUS } from "./http.ts";
+import { shardFailure } from "./shard-failure.ts";
 import {
   READ_PERMISSION,
   WRITE_PERMISSION,
@@ -324,8 +325,7 @@ class Route {
     try {
       result = await rpc();
     } catch (error) {
-      const flag = (name: string) =>
-        typeof error === "object" && error !== null && Reflect.get(error, name) === true;
+      const { retryable, overloaded } = shardFailure(error);
       console.error(
         JSON.stringify({
           message: "workspace shard REST call failed",
@@ -333,7 +333,7 @@ class Route {
           error: String(error),
         }),
       );
-      return flag("retryable") || flag("overloaded")
+      return retryable || overloaded
         ? json({ error: "unavailable" }, 503)
         : json({ error: "internal" }, 500);
     }

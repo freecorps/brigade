@@ -125,6 +125,23 @@ describe("local:send", () => {
   });
 });
 
+describe("a new workspace's shard", () => {
+  // Opened by the runtime, as in production: `createEngine` alone plans the migration in another order and hides this.
+  test("keeps its tables in storage format 3, which the Ember before 0.13 can still open", async () => {
+    const { userId, workspaceId } = await owner();
+    await provision(workspaceId, userId);
+    const stub = env.SHARD.getByName(workspaceShard(workspaceId));
+    const format = await runInDurableObject(
+      stub,
+      (_shard, state) =>
+        state.storage.sql
+          .exec<{ value: string }>("select value from _ember_meta where key = 'storage'")
+          .one().value,
+    );
+    expect(format).toBe("3");
+  });
+});
+
 describe("Ember tokens", () => {
   test("verify what was minted, and nothing tampered with or expired", async () => {
     const now = Date.UTC(2026, 10, 7);

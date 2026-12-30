@@ -30,7 +30,7 @@
     "@freecorps/brigade-schema": "workspace:*",
     "@freecorps/brigade-sync": "workspace:*",
     "@freecorps/brigade-ui": "workspace:*",
-    "@freecorps/ember-react-native": "0.12.3",
+    "@freecorps/ember-react-native": "0.13.5",
     "better-auth": "1.7.29",
     "expo": "~58.0.22",
     "expo-camera": "~58.0.14",

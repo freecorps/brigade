@@ -661,6 +661,34 @@ the next token after a user's own change is for `ember.refresh: { mode: "worker"
 clients get their tokens from `POST /ember-token/:workspace`. The attachment fix of 0.12.1 is in
 `@freecorps/ember-email`, which Brigade does not use either. Tables, wire protocol and native code stay as they were.
 
+**Ember 0.13.5 (2026-12-30).** All Ember packages use the same release. These notes come from the source between the
+0.12.3 and 0.13.5 tags, this repository's tests and an exercise with both engines on Node SQLite. They do not cover a
+rollback on an existing deployment.
+
+- **Storage: new tables stay in format 3.** 0.13 creates tables in format 4 by default, which holds more documents in a
+  shard and which 0.12 refuses (`StorageFormatTooNew`). A workspace created after the deploy would then stop, pages
+  included, if the API went back to 0.12.3. So `createEmberWorker` gets `compactFormat: 3` (`apps/api/src/ember.ts`),
+  and a test reads the format of a shard the runtime opened. Tables that exist keep their format either way. Take the
+  option off in a later release, once going back to 0.12 is no longer wanted: `ember shards upgrade` needs it off too.
+- **Paging: the shard's alarm.** Ember runs scheduled jobs, storage upkeep and its own bookkeeping in one alarm. A part
+  that fails no longer stops the independent ones after it: it waits from 1 s up to 60 s, and they go on. So a failure
+  in storage upkeep cannot hold `paging:tick` or `local:send`. Jobs still wait for two checks before them (a killed job
+  on record, replicated tables). Logs name the part (`a part of the alarm failed: …`); `alarm failed` remains for the
+  rest.
+- **Failures right after a deploy.** Ember now answers 503, not 500, for Cloudflare's own `internal error; reference =
+  …`, as it already did for a commit its transaction guard refused. Brigade calls the shards' stubs itself, so its
+  routes now follow the same rule for both (`apps/api/src/shard-failure.ts`). As with any 503, the change may have been
+  made: writes are sent again with the same idempotency key.
+- **Scheduled actions stay at least once.** `action({ atMostOnce: true })` is not for `local:send` or `events:drain`: a
+  run that was lost would lose its page or its events. The cost is a possible repeat. The shard skips the devices it
+  recorded as reached, but the relay forwards what it is given, so a send whose answer or record was lost may go again,
+  and its collapse id then replaces the first notification where the platform allows it.
+- **What does not apply.** `admitShard`: `serveEmber` already asks D1 for the workspace's engine before any shard is
+  reached. `.shard()`, `.within()` and `.retain()`: Brigade's tables declare none. `setAuth`: never called, since each
+  client belongs to one member and workspace.
+- **Deployment.** The runtime schema stays at 5 and the wire protocol at 1. There are no new bindings, secrets or
+  Durable Object classes, and `@freecorps/ember-react-native` has no native code.
+
 Kept as they are, on purpose:
 
 - **G1, G6**: Brigade's payload, envelope and delivery rules (critical sounds, CallKit, the handle fallback, a token of

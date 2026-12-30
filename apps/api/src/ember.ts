@@ -178,6 +178,9 @@ export const ember = createEmberWorker({
   },
   basePath: EMBER_BASE_PATH,
   auth: brigadeEmberAuth,
+  // New tables stay in the storage format that Ember 0.12 can read, so the API can still go back to it: past that, a
+  // workspace's shard would refuse to open and page nobody (RFC 0016 "Ember gaps", 0.13.5).
+  compactFormat: 3,
 });
 
 /** The Ember paths a Brigade client uses: the socket and the HTTP query and mutation calls. Nothing else is served. */

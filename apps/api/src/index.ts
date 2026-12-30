@@ -48,6 +48,7 @@ import { emailSender } from "./email.ts";
 import { consumeDeadLetters, consumeEvents, type NotifyEnv } from "./notify.ts";
 import { parseReceiptToken, receiptWorkspace, type ReceiptResult } from "./receipts.ts";
 import { EMBER_RECEIPT_KEY_ID, emberReceipt } from "./ember-receipts.ts";
+import { shardFailure } from "./shard-failure.ts";
 import { beginSlackInstall, listSlackChannels } from "./slack-bridge.ts";
 import type { FeedFormat } from "./status-feed.ts";
 import { configureStatusPage, serveStatusFeed, serveStatusPage } from "./status-route.ts";
@@ -1860,24 +1861,15 @@ export async function workspaceExists(
 function failed(message: string, workspace: string, error: unknown): Response {
   // A workspace moving to Ember (RFC 0016, src/workspace.ts `WHEN_MOVED`) is tried again, whether or not the RPC
   // kept the error's `retryable` flag.
-  const retryable = flag(error, "retryable") || String(error).includes("moving to Ember");
-  const overloaded = flag(error, "overloaded");
+  const failure = shardFailure(error);
+  const retryable = failure.retryable || String(error).includes("moving to Ember");
+  const { overloaded } = failure;
   console.error(
     JSON.stringify({ message, workspace, retryable, overloaded, error: String(error) }),
   );
   return retryable || overloaded
     ? json({ error: "unavailable" }, 503)
     : json({ error: "internal" }, 500);
-}
-
-/** Durable Object errors carry boolean `retryable` / `overloaded` properties. */
-function flag(error: unknown, name: "retryable" | "overloaded"): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    name in error &&
-    Reflect.get(error, name) === true
-  );
 }
 
 function json(body: unknown, status = 200, headers?: HeadersInit): Response {

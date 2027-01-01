@@ -73,15 +73,18 @@ by itself, since the object starts empty. An instance switches once, by hand:
 1. Deploy (the object and `/admin/ember/auth/import` come with every build) and set `MIGRATION_TOKEN` if it is not
    set (`wrangler secret put MIGRATION_TOKEN`, 32 random bytes).
 2. `POST /admin/ember/auth/import` with `Authorization: Bearer <MIGRATION_TOKEN>` (on the dashboard's origin,
-   `/api/admin/ember/auth/import`) copies D1's users and accounts, password hashes included; ids already there are
-   skipped, and `?after=<next>` goes on where an answer stopped.
+   `/api/admin/ember/auth/import`) copies D1's users and accounts, password hashes included. Identical rows are
+   skipped. Follow `?after=<next>` until `next` is null. If an id already has different values, HTTP 422 reports
+   the conflict. Nothing from that page was written. Earlier pages stay committed. Check who owns each id
+   and reconcile the differences before retrying with `?after=<next>`. Only switch after a response with
+   `ok: true` and `next: null`.
 3. `wrangler secret put AUTH_ENGINE` with `ember` (a secret, so later deploys of the config keep it). Every session
    ends there: everyone signs in again with the password they had. Set `DASHBOARD_URL` to the HTTPS dashboard
    origin before switching. A deployed Ember instance returns 503 `not_configured` on Auth routes until it has
    a valid origin. Check `GET /api/auth/get-session` on the dashboard. Local Vite runs and tests allow HTTP.
-4. The import once more, for anyone who signed up between 2 and 3. It skips ids already on the object, so a password
-   changed on D1 between 2 and 3 stays the old one there: keep that gap short, and check D1 for one before switching
-   (`account."updatedAt"` and `user."passwordResetAt"` after the import); its owner resets it again on the object.
+4. Repeat the import for anyone who signed up between 2 and 3. Keep that gap short and check D1 for password
+   changes before switching (`account."updatedAt"` and `user."passwordResetAt"` after the import). A changed
+   password will also cause a conflict. The old password stays valid on the object until its owner resets it there.
 
 Turning back is `wrangler secret delete AUTH_ENGINE` (RFC 0017 "Turning back" says what D1 does not get back).
 

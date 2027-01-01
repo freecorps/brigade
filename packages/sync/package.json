@@ -55,7 +55,7 @@
   },
   "dependencies": {
     "@freecorps/brigade-schema": "workspace:*",
-    "@freecorps/ember-client": "0.13.5"
+    "@freecorps/ember-client": "0.14.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.5",

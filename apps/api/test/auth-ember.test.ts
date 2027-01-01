@@ -98,7 +98,7 @@ async function signUp(name: string, email = address(name)) {
 
 const copied = (id: string) =>
   env.DB.prepare(
-    `select id, name, email, "emailVerified", locale, "createdAt", "updatedAt" from "user" where id = ?`,
+    `select id, name, email, "emailVerified", locale, "createdAt", "updatedAt", "passwordResetAt" from "user" where id = ?`,
   )
     .bind(id)
     .first<{
@@ -107,6 +107,7 @@ const copied = (id: string) =>
       email: string;
       emailVerified: number;
       locale: string | null;
+      passwordResetAt: number | null;
     }>();
 
 const authObject = () => env.AUTH.getByName("auth");
@@ -234,8 +235,13 @@ describe("the Ember engine", () => {
     expect(await (await call("/get-session", undefined, account.cookie, "GET")).json()).toBeNull();
     const signIn = (password: string) => call("/sign-in/email", { email: account.email, password });
     expect((await signIn(PASSWORD)).status).toBe(401);
-    expect(await (await signIn(newPassword)).json()).toMatchObject({ user: { id: account.id } });
-    expect(await copied(account.id)).toMatchObject({ emailVerified: 1 });
+    const signedIn = (await (await signIn(newPassword)).json()) as { user: { id: string } };
+    expect(signedIn.user.id).toBe(account.id);
+    expect(signedIn.user).not.toHaveProperty("passwordResetAt");
+    expect(await copied(account.id)).toMatchObject({
+      emailVerified: 1,
+      passwordResetAt: expect.any(Number),
+    });
   });
 
   test("a profile change reaches D1's copy", async () => {
@@ -294,15 +300,22 @@ describe("the Ember engine", () => {
 
   test("a restarted Auth object keeps the session and repairs the stale D1 copy", async () => {
     const enzo = await signUp("Enzo");
+    const resetAt = Date.now() - 60_000;
     // As if the hook had died before D1 took the copy: the journal row stays, and D1 has an older name.
     await env.DB.prepare(`update "user" set name = 'stale', "updatedAt" = ? where id = ?`)
       .bind("2000-01-01T00:00:00.000Z", enzo.id)
       .run();
     await runInDurableObject(authObject(), (_instance, state) => {
       state.storage.sql.exec(
-        `INSERT INTO "${USER_JOURNAL_TABLE}" (user_id, event, at, data) VALUES (?, 'update', ?, NULL)`,
+        'UPDATE "user" SET "passwordResetAt" = ? WHERE id = ?',
+        resetAt,
         enzo.id,
+      );
+      // The update fired the journal trigger. Make its entry due before restarting.
+      state.storage.sql.exec(
+        `UPDATE "${USER_JOURNAL_TABLE}" SET at = ? WHERE user_id = ?`,
         Date.now() - COPY_GRACE_MS - 1,
+        enzo.id,
       );
       // What the object's next start does with a journal row left behind.
       return state.storage.setAlarm(Date.now() + 60_000);
@@ -315,7 +328,7 @@ describe("the Ember engine", () => {
     expect(await session.json()).toMatchObject({ user: { id: enzo.id } });
     // Startup can rearm the overdue journal before the test can fire the alarm itself.
     await vi.waitFor(async () => expect(await journal()).toBe(0), { timeout: 5000 });
-    expect((await copied(enzo.id))?.name).toBe("Enzo");
+    expect(await copied(enzo.id)).toMatchObject({ name: "Enzo", passwordResetAt: resetAt });
   });
 });
 
@@ -630,6 +643,28 @@ describe("the cutover's import (RFC 0017 step 4)", () => {
     };
     expect(again).toMatchObject({ ok: true, users: 0 });
     expect(again.skipped).toBeGreaterThanOrEqual(1);
+  });
+
+  test("a conflicting user id refuses the whole import page and leaves its cursor in place", async () => {
+    const { id } = await signUp("Eva");
+    await env.DB.prepare('update "user" set email = ? where id = ?')
+      .bind(address("Other"), id)
+      .run();
+    const email = address("Leo");
+    expect((await onD1("/sign-up/email", { name: "Leo", email, password: PASSWORD })).status).toBe(
+      200,
+    );
+
+    const refused = await importRoute();
+    expect(refused.status).toBe(422);
+    expect(await refused.json()).toMatchObject({
+      ok: false,
+      error: expect.stringContaining(id),
+      users: 0,
+      accounts: 0,
+      next: "",
+    });
+    expect((await call("/sign-in/email", { email, password: PASSWORD })).status).toBe(401);
   });
 
   test("without the operator's token the route is not there", async () => {

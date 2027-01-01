@@ -36,7 +36,8 @@ export type AuthImportPage =
 /**
  * Copies one page of D1's `user` rows after id `after`, with their `account` rows, into the object (RFC 0017 step 4,
  * the cutover): ids and password hashes as they are, so everyone signs in again with the password they had. Ember's
- * `importUsers` skips ids already there, so it can run again; `next` is the last id copied while more may follow.
+ * `importUsers` skips identical rows on retry. A conflicting id refuses the page before any account can be attached
+ * to the wrong user. `next` is the last id copied while more may follow.
  * Sessions and `verification` are not copied (that is the sign-out).
  */
 export async function importAuthPage(
@@ -58,7 +59,7 @@ export async function importAuthPage(
   )
     .bind(JSON.stringify(ids))
     .all<Record<string, unknown>>();
-  const result = await authObject(env).importUsers({ users, accounts });
+  const result = await authObject(env).importUsers({ users, accounts, existing: "refuse" });
   if (!result.ok) return result;
   return { ...result, next: users.length === IMPORT_PAGE ? ids[ids.length - 1]! : null };
 }
@@ -139,6 +140,18 @@ type Live = {
 
 /** A Better Auth user as the hooks and `userForSync` give it. */
 type UserRow = Record<string, unknown>;
+
+// Ember omits fields marked `returned: false` from both the hook and userForSync. D1 needs the reset time for
+// member reconciliation (RFC 0002). Read just that field inside Auth, keeping it out of session responses.
+function profileForD1(sql: SqlStorage, id: string, user: UserRow): UserRow {
+  const { passwordResetAt } = sql
+    .exec<{ passwordResetAt: number | null }>(
+      'SELECT "passwordResetAt" FROM "user" WHERE id = ?',
+      id,
+    )
+    .one();
+  return { ...user, passwordResetAt };
+}
 
 const iso = (value: unknown): string | null => {
   if (value instanceof Date) return value.toISOString();
@@ -227,7 +240,7 @@ const copyAfterChange: ProfileSyncHook = async (event, user, { storage, env }) =
     return;
   }
   try {
-    await copyUser(env.DB as D1Database, user);
+    await copyUser(env.DB as D1Database, profileForD1(storage.sql, id, user));
     forget(storage.sql, id, event);
   } catch (error) {
     console.error(
@@ -310,7 +323,11 @@ export function emberAuthEngine(
         try {
           if (row.event !== "delete") {
             const user = await this.userForSync(row.user_id);
-            if (user) await copyUser((this.env as unknown as Env).DB, user);
+            if (user)
+              await copyUser(
+                (this.env as unknown as Env).DB,
+                profileForD1(storage.sql, row.user_id, user),
+              );
           }
           storage.sql.exec(`DELETE FROM "${USER_JOURNAL_TABLE}" WHERE seq = ?`, row.seq);
           this.failures = 0;

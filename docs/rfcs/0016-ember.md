@@ -689,6 +689,17 @@ rollback on an existing deployment.
 - **Deployment.** The runtime schema stays at 5 and the wire protocol at 1. There are no new bindings, secrets or
   Durable Object classes, and `@freecorps/ember-react-native` has no native code.
 
+**Ember 0.14.0 (2027-01-01).** The [upgrade guide](https://github.com/freecorps/ember/blob/v0.14.0/docs/upgrade-0.14.md)
+applies to the embedded runtime and clients. The D1 account import now refuses conflicting ids (RFC 0017 step 4).
+Brigade generates text ids and reads `accountId` from a D1 text column.
+
+- **Clients.** Shard tokens already expire by the end of the session or API token that authorized them. No live query
+  returns an Ember signed file URL. The sync client closes idle clients and uses neither `setAuth` nor the React
+  Native auth listeners. No client interprets a missing Ember function as an HTTP 404.
+- **Deployment.** Wrangler leaves `EMBER_VERSION` unbound in every environment. The runtime schema stays at 5,
+  the wire protocol at 1 and new tables in format 3. No manual migration, replica resync or audit scrub is needed.
+  To roll back, redeploy 0.13.5. Keep auth secrets unchanged and avoid running the import on the old version.
+
 Kept as they are, on purpose:
 
 - **G1, G6**: Brigade's payload, envelope and delivery rules (critical sounds, CallKit, the handle fallback, a token of

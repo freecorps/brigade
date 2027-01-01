@@ -40,8 +40,10 @@ profile journal: a trigger writes a `_ember_user_journal` row in the same transa
 deletes it once D1 has the copy, so a row older than a minute is a copy that never landed (D1 refused it, or the
 object stopped between the two). Brigade's `Auth` class (`src/auth-ember.ts`, Ember's with an alarm) writes those
 again from the user's current row (`userForSync`), with backoff while D1 refuses; a refused copy never fails the
-request whose write went through. An older copy never replaces a newer one (`updatedAt`). Deletes are not copied:
-there is no way to delete a user, and D1's row carries the memberships.
+request whose write went through. Ember omits `passwordResetAt` from both profile paths because it is hidden from
+clients. The hook and the recovery alarm read that timestamp from the object's user row for D1 so member
+reconciliation can drop devices registered before a reset. An older copy never replaces a newer one (`updatedAt`).
+Brigade has no user deletion and D1 keeps the row that carries the memberships.
 
 **Sessions are read over RPC.** The statements on `session` (`src/actor.ts`, `src/ember.ts`, `src/ember-devices.ts`,
 `src/app-sign-in.ts`, `src/workspace.ts`, `src/auth.ts`) become `Auth.lookupSession`, and the writes (ending a removed
@@ -117,9 +119,11 @@ Each is an Ember change with its own tests, released before Brigade uses it.
 4. Cutover, `dev` then production: import `user` and `account` from D1, set `AUTH_ENGINE=ember`, everyone signs in.
    The import is an operator route beside the workspace migration's (`POST /admin/ember/auth/import`, the
    `MIGRATION_TOKEN` secret as `Authorization: Bearer`): D1's rows, 200 users with their accounts per call to the
-   object's `importUsers`, ids and password hashes as they are, ids already there skipped, so it runs again safely
-   (`?after=<next>` when one request did not finish). In order: import, switch the engine, import once more for
-   anyone who signed up in between. Before switching, the environment's `DASHBOARD_URL` is on HTTPS (step 2).
+   object's `importUsers`, ids and password hashes as they are. Since Ember 0.14, `existing: "refuse"` skips identical
+   rows but rejects the entire page if an id has different values. The route returns 422 with the cursor before
+   that page so the operator can reconcile it and resume with `?after=<next>`. Complete the import, switch the
+   engine and import once more for anyone who signed up in between. Before switching, the environment's
+   `DASHBOARD_URL` is on HTTPS (step 2).
    The engine is set per instance, never by the committed top-level config: a self-hosted instance deploys that
    config too, and switching it before its own import would leave its users on an empty object. `dev` sets it in its
    config (#241, 2026-11-10); production, as every other instance, as a secret (`wrangler secret put AUTH_ENGINE`,
